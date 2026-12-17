@@ -1,0 +1,322 @@
+<?php
+
+use App\Http\Controllers\AppPortalController;
+use App\Http\Controllers\ApprovalCenterController;
+use App\Http\Controllers\AuthController;
+use App\Http\Controllers\BillingV2Controller;
+use App\Http\Controllers\CalendarV2Controller;
+use App\Http\Controllers\CommunicationHubController;
+use App\Http\Controllers\CompanyAssetV2Controller;
+use App\Http\Controllers\EmployeeDirectoryController;
+use App\Http\Controllers\EssOperationsController;
+use App\Http\Controllers\FactoryOperationsController;
+use App\Http\Controllers\FoundationPlaceholderController;
+use App\Http\Controllers\HrisSuiteV3Controller;
+use App\Http\Controllers\IntegrationV3Controller;
+use App\Http\Controllers\NotificationV2Controller;
+use App\Http\Controllers\OffboardingV2Controller;
+use App\Http\Controllers\PayrollV2Controller;
+use App\Http\Controllers\PerformanceV2Controller;
+use App\Http\Controllers\ProfileV2Controller;
+use App\Http\Controllers\ProjectWorkspaceController;
+use App\Http\Controllers\RecruitmentV2Controller;
+use App\Http\Controllers\ReportingCenterController;
+use App\Http\Controllers\SettingsV2Controller;
+use App\Http\Controllers\ShiftAttendanceController;
+use App\Http\Controllers\TaskManagementController;
+use App\Http\Controllers\WorkRequestController;
+use Illuminate\Support\Facades\Route;
+
+Route::view('/', 'landing')->name('home');
+
+// External Machine / Fingerprint Integration API (secured via X-Aero-Integration-Key header + rate limit)
+Route::post('/integrations/attendance-push', [IntegrationV3Controller::class, 'pushAttendanceMachine'])
+    ->middleware('throttle:60,1')
+    ->name('integrations.attendance-push');
+
+// Switch Bahasa (Default: Indonesia 'id' | Opsi: English 'en')
+Route::get('/locale/{locale}', function (string $locale) {
+    $selected = in_array($locale, ['id', 'en'], true) ? $locale : 'id';
+    session(['locale' => $selected]);
+
+    return back()->cookie('aerohr_locale', $selected, 60 * 24 * 365);
+})->name('locale.switch');
+
+Route::middleware('guest')->group(function (): void {
+    Route::get('/login', [AuthController::class, 'showLogin'])->name('login');
+    Route::post('/login', [AuthController::class, 'login'])->middleware('throttle:15,1')->name('login.attempt');
+    Route::get('/register', [AuthController::class, 'showRegister'])->name('register');
+    Route::post('/register', [AuthController::class, 'registerCompany'])->middleware('throttle:10,1')->name('register.attempt');
+});
+
+Route::middleware('auth')->group(function (): void {
+    Route::post('/logout', [AuthController::class, 'logout'])->name('logout');
+
+    // Notifications Drawer, Integrated Calendar, Profile & Global Quick Search (Available for ALL 7 Roles)
+    Route::post('/notifications/{notification}/read', [NotificationV2Controller::class, 'markRead'])->name('notifications.read');
+    Route::post('/notifications/read-all', [NotificationV2Controller::class, 'markAllRead'])->name('notifications.read-all');
+    Route::get('/calendar', [CalendarV2Controller::class, 'index'])->name('calendar.index');
+    Route::post('/calendar/events', [CalendarV2Controller::class, 'store'])->name('calendar.events.store');
+    Route::get('/evidence/{type}/{id}', [EssOperationsController::class, 'viewEvidence'])->name('evidence.show');
+    Route::get('/profile', [ProfileV2Controller::class, 'show'])->name('profile.show');
+    Route::patch('/profile', [ProfileV2Controller::class, 'updateProfile'])->name('profile.update');
+    Route::patch('/profile/password', [ProfileV2Controller::class, 'updatePassword'])->name('profile.password');
+    Route::get('/search', [ProfileV2Controller::class, 'quickSearch'])->name('search.quick');
+
+    // Portal Manajemen Adaptif (Owner, HR Manager, HR Staff, Finance/Payroll, Manager Kantor, Mandor Pabrik, Custom Roles)
+    Route::middleware(['account:company', 'tenant.isolated'])->prefix('app')->name('app.')->group(function (): void {
+        Route::get('/', [AppPortalController::class, 'dashboard'])->name('dashboard');
+
+        // Karyawan & Log Karir (HR Staff diizinkan input/edit harian; Offboarding/PHK dibatasi HR Manager & Owner)
+        Route::middleware('permission:employees.view,employees.create_edit,employees.manage')->group(function (): void {
+            Route::get('/employees', [EmployeeDirectoryController::class, 'index'])->name('employees.index');
+            Route::get('/employees/{member}', [EmployeeDirectoryController::class, 'show'])->name('employees.show');
+            Route::get('/hr-reports/export-csv', [HrisSuiteV3Controller::class, 'exportEmployeeReportCsv'])->name('hr-reports.export-csv');
+        });
+        Route::middleware('permission:employees.manage')->group(function (): void {
+            Route::post('/employees/{member}/transfer', [EmployeeDirectoryController::class, 'transfer'])->name('employees.transfer');
+        });
+        Route::middleware('permission:employees.create_edit,employees.manage')->group(function (): void {
+            Route::post('/employees', [EmployeeDirectoryController::class, 'store'])->name('employees.store');
+            Route::patch('/employees/{member}', [EmployeeDirectoryController::class, 'update'])->name('employees.update');
+            Route::post('/employees/{member}/career-logs', [EmployeeDirectoryController::class, 'storeCareerLog'])->name('employees.career-logs.store');
+
+            // Inventaris & Dokumen Onboarding (HR Staff, HR Manager & Owner)
+            Route::get('/assets', [CompanyAssetV2Controller::class, 'index'])->name('assets.index');
+            Route::post('/assets', [CompanyAssetV2Controller::class, 'store'])->name('assets.store');
+            Route::patch('/assets/{asset}', [CompanyAssetV2Controller::class, 'update'])->name('assets.update');
+        });
+        Route::middleware('permission:offboarding.finalize,employees.manage')->group(function (): void {
+            // Offboarding & PHK (Khusus HR Manager & Owner — HR Staff diblokir 403)
+            Route::get('/offboarding', [OffboardingV2Controller::class, 'index'])->name('offboarding.index');
+            Route::post('/offboarding/initiate', [OffboardingV2Controller::class, 'initiate'])->name('offboarding.initiate');
+            Route::patch('/offboarding/{offboardingCase}/checklist', [OffboardingV2Controller::class, 'toggleChecklist'])->name('offboarding.checklist');
+            Route::post('/offboarding/{offboardingCase}/finalize', [OffboardingV2Controller::class, 'finalize'])->name('offboarding.finalize');
+            Route::get('/offboarding/{offboardingCase}/paklaring', [OffboardingV2Controller::class, 'paklaring'])->name('offboarding.paklaring');
+        });
+
+        // Evaluasi Kinerja & KPI (Manager Kantor, Mandor Pabrik, HR Manager, Owner)
+        Route::middleware('permission:employees.manage,performance.review_team,workspace.manage_division,workspace.view_all')->group(function (): void {
+            Route::get('/performance', [PerformanceV2Controller::class, 'index'])->name('performance.index');
+            Route::post('/performance', [PerformanceV2Controller::class, 'store'])->name('performance.store');
+        });
+
+        Route::middleware('permission:leave.approve_l1,employees.manage')->group(function (): void {
+            Route::patch('/offboarding/{offboardingCase}/l1-review', [OffboardingV2Controller::class, 'reviewL1'])->name('offboarding.l1-review');
+        });
+
+        // Absensi & Jadwal Shift
+        Route::middleware('permission:attendance.view_all,attendance.view_team,schedule.manage,workspace.manage_division')->group(function (): void {
+            Route::get('/attendance', [ShiftAttendanceController::class, 'index'])->name('attendance.index');
+        });
+        Route::middleware('permission:attendance.view_all,schedule.manage')->group(function (): void {
+            Route::patch('/attendance/corrections/{correction}', [ShiftAttendanceController::class, 'reviewCorrection'])->name('attendance.corrections.review');
+        });
+        Route::middleware('permission:schedule.manage')->group(function (): void {
+            Route::post('/attendance/shifts', [ShiftAttendanceController::class, 'storeShift'])->name('attendance.shifts.store');
+        });
+
+        // Approval Center Berjenjang (Manager/Mandor L1 -> HR Review -> HR Manager/Finance/Owner Final)
+        Route::middleware('permission:leave.approve_l1,leave.review_hr,leave.approve_final,claim.approve_l1,claim.approve_final')->group(function (): void {
+            Route::get('/approvals', [ApprovalCenterController::class, 'index'])->name('approvals.index');
+            Route::patch('/approvals/leaves/{leave}', [ApprovalCenterController::class, 'reviewLeave'])->name('approvals.leaves.review');
+            Route::patch('/approvals/overtimes/{overtime}', [ApprovalCenterController::class, 'reviewOvertime'])->name('approvals.overtimes.review');
+            Route::patch('/approvals/claims/{claim}', [ApprovalCenterController::class, 'reviewClaim'])->name('approvals.claims.review');
+        });
+
+        // Finance & Payroll (Alur 13 Langkah: Formula -> Generate -> Validasi HR -> Rekonsiliasi -> Approval & Kunci -> Transfer/Gagal -> Slip)
+        Route::middleware('permission:payroll.view,payroll.manage,payroll.approve_final')->group(function (): void {
+            Route::get('/payroll', [PayrollV2Controller::class, 'index'])->name('payroll.index');
+            Route::get('/payroll/{payrollRun}/export-csv', [PayrollV2Controller::class, 'exportCsv'])->name('payroll.export-csv');
+            Route::get('/payroll/{payrollRun}/reconcile', [PayrollV2Controller::class, 'reconcile'])->name('payroll.reconcile');
+        });
+        Route::middleware('permission:employees.manage,payroll.view,payroll.approve_final')->group(function (): void {
+            Route::post('/payroll/{payrollRun}/hr-validate', [PayrollV2Controller::class, 'hrValidate'])->name('payroll.hr-validate');
+        });
+        Route::middleware('permission:payroll.manage')->group(function (): void {
+            Route::post('/payroll/generate', [PayrollV2Controller::class, 'generate'])->name('payroll.generate');
+            Route::patch('/payroll/items/{payrollItem}', [PayrollV2Controller::class, 'adjustItem'])->name('payroll.items.adjust');
+            Route::post('/payroll/{payrollRun}/submit', [PayrollV2Controller::class, 'submitToOwner'])->name('payroll.submit');
+        });
+        Route::middleware('permission:payroll.approve_final')->group(function (): void {
+            Route::post('/payroll/{payrollRun}/owner-review', [PayrollV2Controller::class, 'ownerReview'])->name('payroll.owner-review');
+        });
+        Route::middleware('permission:payroll.manage,payroll.approve_final')->group(function (): void {
+            Route::post('/payroll/config', [PayrollV2Controller::class, 'updateConfig'])->name('payroll.config.update');
+            Route::post('/payroll/{payrollRun}/reopen', [PayrollV2Controller::class, 'reopen'])->name('payroll.reopen');
+            Route::patch('/payroll/items/{payrollItem}/transfer', [PayrollV2Controller::class, 'recordTransfer'])->name('payroll.items.transfer');
+            Route::post('/payroll/{payrollRun}/pay', [PayrollV2Controller::class, 'pay'])->name('payroll.pay');
+        });
+
+        // Rekrutmen AI (HR Staff boleh bantu screening; Publish Lowongan & 1-Klik Onboard khusus HR Manager & Owner)
+        Route::middleware('permission:recruitment.assist,recruitment.manage')->group(function (): void {
+            Route::get('/recruitment', [RecruitmentV2Controller::class, 'index'])->name('recruitment.index');
+            Route::patch('/recruitment/applications/{application}', [RecruitmentV2Controller::class, 'updateStage'])->name('recruitment.applications.stage');
+            Route::post('/recruitment/applications/{application}/validate-onboarding', [RecruitmentV2Controller::class, 'validateOnboarding'])->name('recruitment.applications.validate-onboarding');
+        });
+        Route::middleware('permission:recruitment.manage')->group(function (): void {
+            Route::post('/recruitment/jobs', [RecruitmentV2Controller::class, 'storeJob'])->name('recruitment.jobs.store');
+            Route::post('/recruitment/applications/{application}/onboard', [RecruitmentV2Controller::class, 'onboard'])->name('recruitment.applications.onboard');
+        });
+
+        // Role, Jabatan & Kewenangan Approval (RBAC v3 — HR Staff diblokir 403)
+        Route::middleware('permission:roles.manage')->group(function (): void {
+            Route::get('/roles', [AppPortalController::class, 'roles'])->name('roles');
+            Route::post('/roles', [AppPortalController::class, 'storeRole'])->name('roles.store');
+            Route::patch('/roles/users/{member}', [AppPortalController::class, 'assignRole'])->name('roles.assign');
+            Route::patch('/roles/departments/{department}/mode', [AppPortalController::class, 'updateDepartmentMode'])->name('roles.department-mode');
+            Route::post('/roles/positions', [AppPortalController::class, 'storePosition'])->name('roles.positions.store');
+        });
+        Route::middleware('permission:approvals.configure,roles.manage')->group(function (): void {
+            Route::post('/roles/approval-authorities', [AppPortalController::class, 'storeApprovalAuthority'])->name('roles.approval-authorities.store');
+        });
+
+        // Pengaturan Perusahaan, Multi-Lokasi GPS Geofence, Integrasi & Audit Log (HR Staff diblokir 403)
+        Route::middleware('permission:settings.manage')->group(function (): void {
+            Route::get('/settings', [SettingsV2Controller::class, 'index'])->name('settings.index');
+            Route::patch('/settings/company', [SettingsV2Controller::class, 'updateCompany'])->name('settings.company');
+            Route::post('/settings/locations', [SettingsV2Controller::class, 'storeLocation'])->name('settings.locations.store');
+            Route::delete('/settings/locations/{officeLocation}', [SettingsV2Controller::class, 'destroyLocation'])->name('settings.locations.destroy');
+            Route::get('/integrations', [IntegrationV3Controller::class, 'index'])->name('integrations.index');
+            Route::post('/integrations', [IntegrationV3Controller::class, 'store'])->name('integrations.store');
+            Route::post('/integrations/run-reminders', [IntegrationV3Controller::class, 'runExpiryReminders'])->name('integrations.reminders');
+            Route::get('/integrations/calendar.ics', [IntegrationV3Controller::class, 'exportCalendarIcs'])->name('integrations.ics');
+        });
+
+        // Unified Reporting Center (10 Jenis Laporan dengan RBAC & Audit Log)
+        Route::get('/reports', [ReportingCenterController::class, 'index'])->name('reports.index');
+        Route::get('/reports/export/{type}', [ReportingCenterController::class, 'export'])->name('reports.export');
+
+        // Paket & Tagihan SaaS (Finance & Owner)
+        Route::middleware('permission:billing.manage')->group(function (): void {
+            Route::get('/billing', [BillingV2Controller::class, 'index'])->name('billing.index');
+            Route::post('/billing/{invoice}/confirm', [BillingV2Controller::class, 'confirmPayment'])->name('billing.confirm');
+            Route::get('/billing/{invoice}/print', [BillingV2Controller::class, 'printInvoice'])->name('billing.print');
+        });
+    });
+
+    // Hub Komunikasi & Laporan Divisi (Isolasi Tenant Ketat)
+    Route::middleware(['account:company', 'tenant.isolated'])->prefix('hub')->name('hub.')->group(function (): void {
+        Route::get('/', [CommunicationHubController::class, 'index'])->name('index');
+        Route::post('/announcements', [CommunicationHubController::class, 'storeAnnouncement'])->name('announcements.store');
+        Route::post('/chat', [CommunicationHubController::class, 'storeMessage'])->name('chat.store');
+        Route::post('/reports', [CommunicationHubController::class, 'storeReport'])->name('reports.store');
+        Route::patch('/reports/{report}', [CommunicationHubController::class, 'reviewReport'])->name('reports.review');
+    });
+
+    // Tahap 2: Unified Task Management (Shared Foundation) & HR Staff Workspace
+    Route::middleware(['account:company', 'tenant.isolated'])->group(function (): void {
+        Route::get('/hr-workspace', [TaskManagementController::class, 'hrWorkspace'])->name('hr.workspace');
+
+        Route::prefix('tasks')->name('tasks.')->group(function (): void {
+            Route::get('/', [TaskManagementController::class, 'index'])->name('index');
+            Route::post('/', [TaskManagementController::class, 'store'])->name('store');
+            Route::patch('/{task}/status', [TaskManagementController::class, 'updateStatus'])->name('status');
+            Route::post('/{task}/review', [TaskManagementController::class, 'review'])->name('review');
+            Route::patch('/{task}/checklist', [TaskManagementController::class, 'toggleChecklist'])->name('checklist');
+            Route::post('/{task}/comments', [TaskManagementController::class, 'storeComment'])->name('comments.store');
+            Route::get('/{task}/attachment', [TaskManagementController::class, 'downloadAttachment'])->name('attachment');
+            Route::post('/{task}/remind', [TaskManagementController::class, 'sendReminder'])->name('remind');
+            Route::post('/{task}/escalate', [TaskManagementController::class, 'escalate'])->name('escalate');
+        });
+
+        // Tahap 2 & 5: Cross-Division Work Request (Permintaan Lintas Divisi <-> Execution Task)
+        Route::prefix('work-requests')->name('work-requests.')->group(function (): void {
+            Route::get('/', [WorkRequestController::class, 'index'])->name('index');
+            Route::post('/', [WorkRequestController::class, 'store'])->name('store');
+            Route::patch('/{workRequest}/status', [WorkRequestController::class, 'updateStatus'])->name('status');
+            Route::patch('/{workRequest}/reassign', [WorkRequestController::class, 'reassign'])->name('reassign');
+            Route::post('/{workRequest}/comments', [WorkRequestController::class, 'storeComment'])->name('comments.store');
+            Route::get('/{workRequest}/attachment', [WorkRequestController::class, 'downloadAttachment'])->name('attachment');
+            Route::post('/{workRequest}/deliverable', [WorkRequestController::class, 'uploadDeliverable'])->name('deliverable.upload');
+            Route::get('/{workRequest}/deliverable', [WorkRequestController::class, 'downloadDeliverable'])->name('deliverable.download');
+        });
+
+        // Tahap 4: HRIS Suite (Org Chart, Dokumen Privasi, Leave Policy, Learning) & Employee Feedback
+        Route::prefix('hris')->name('hris.')->group(function (): void {
+            Route::get('/suite', [HrisSuiteV3Controller::class, 'suite'])->name('suite');
+            Route::post('/documents', [HrisSuiteV3Controller::class, 'storeDocument'])->name('documents.store');
+            Route::get('/documents/{document}/download', [HrisSuiteV3Controller::class, 'downloadDocument'])->name('documents.download');
+            Route::patch('/lifecycle/{member}', [HrisSuiteV3Controller::class, 'updateLifecycle'])->name('lifecycle.update');
+            Route::post('/leave-policies', [HrisSuiteV3Controller::class, 'storeLeavePolicy'])->name('leave-policies.store');
+            Route::post('/holidays', [HrisSuiteV3Controller::class, 'storeHoliday'])->name('holidays.store');
+            Route::post('/certifications', [HrisSuiteV3Controller::class, 'storeCertification'])->name('certifications.store');
+        });
+
+        Route::prefix('feedback')->name('feedback.')->group(function (): void {
+            Route::get('/', [HrisSuiteV3Controller::class, 'feedbackIndex'])->name('index');
+            Route::post('/', [HrisSuiteV3Controller::class, 'storeFeedback'])->name('store');
+            Route::patch('/{feedback}/respond', [HrisSuiteV3Controller::class, 'respondFeedback'])->name('respond');
+        });
+    });
+
+    // Tahap 3, 4 & 6: Operational Work, Production Monitoring & Safety K3 Khusus Pabrik (Mandor, Operator & Owner — Isolasi Area/Lokasi)
+    Route::middleware(['account:company', 'tenant.isolated', 'permission:factory.instructions,factory.checklist,factory.execute_checklist,factory.handover'])->prefix('factory')->name('factory.')->group(function (): void {
+        Route::get('/instructions', [FactoryOperationsController::class, 'instructions'])->name('instructions');
+        Route::post('/plans', [FactoryOperationsController::class, 'storePlan'])->name('plans.store');
+        Route::patch('/plans/{plan}/status', [FactoryOperationsController::class, 'updatePlanStatus'])->name('plans.status');
+        Route::get('/monitoring', [FactoryOperationsController::class, 'monitoring'])->name('monitoring');
+        Route::get('/monitoring/export-csv', [FactoryOperationsController::class, 'exportMonitoringCsv'])->name('monitoring.export-csv');
+        Route::get('/checklist', [FactoryOperationsController::class, 'checklist'])->name('checklist');
+        Route::post('/logs', [FactoryOperationsController::class, 'storeLog'])->name('logs.store');
+        Route::patch('/logs/{log}/review', [FactoryOperationsController::class, 'reviewLog'])->name('logs.review');
+        Route::get('/logs/{log}/photo', [FactoryOperationsController::class, 'downloadPhoto'])->name('logs.photo');
+        Route::get('/handover', [FactoryOperationsController::class, 'handover'])->name('handover');
+        Route::post('/handover', [FactoryOperationsController::class, 'storeHandover'])->name('handover.store');
+        Route::patch('/handover/{handover}/ack', [FactoryOperationsController::class, 'acknowledgeHandover'])->name('handover.ack');
+        Route::get('/safety', [FactoryOperationsController::class, 'safety'])->name('safety');
+        Route::post('/safety', [FactoryOperationsController::class, 'storeSafety'])->name('safety.store');
+        Route::patch('/safety/{incident}', [FactoryOperationsController::class, 'updateSafety'])->name('safety.update');
+    });
+
+    // Portal Karyawan Mobile-First (ESS — Isolasi Tenant Ketat)
+    Route::middleware(['account:company', 'tenant.isolated'])->prefix('ess')->name('ess.')->group(function (): void {
+        Route::get('/', [AppPortalController::class, 'essDashboard'])->name('dashboard');
+        Route::post('/clock', [EssOperationsController::class, 'clock'])->name('clock');
+        Route::get('/requests', [EssOperationsController::class, 'requests'])->name('requests');
+        Route::post('/requests/leave', [EssOperationsController::class, 'storeLeave'])->name('requests.leave');
+        Route::post('/requests/overtime', [EssOperationsController::class, 'storeOvertime'])->name('requests.overtime');
+        Route::post('/requests/claim', [EssOperationsController::class, 'storeClaim'])->name('requests.claim');
+        Route::post('/requests/attendance-correction', [EssOperationsController::class, 'storeAttendanceCorrection'])->name('requests.attendance-correction');
+        Route::post('/requests/resign', [OffboardingV2Controller::class, 'submitResign'])->name('requests.resign');
+        Route::get('/payslips', [PayrollV2Controller::class, 'essPayslips'])->name('payslips.index');
+        Route::get('/payslips/{payrollItem}', [PayrollV2Controller::class, 'essPayslipShow'])->name('payslips.show');
+        Route::get('/performance', [PerformanceV2Controller::class, 'essIndex'])->name('performance.index');
+    });
+
+    // Project Management Monu-Style (Divisi Kantor & Lintas Divisi — Isolasi Tenant Ketat)
+    Route::middleware(['account:company', 'tenant.isolated'])->prefix('projects')->name('projects.')->group(function (): void {
+        Route::get('/', [ProjectWorkspaceController::class, 'index'])->name('index');
+        Route::post('/workspaces', [ProjectWorkspaceController::class, 'storeProject'])->name('workspaces.store');
+        Route::post('/workspaces/{project}/members', [ProjectWorkspaceController::class, 'addMember'])->name('workspaces.members.store');
+        Route::get('/workspaces/{project}/report-csv', [ProjectWorkspaceController::class, 'exportReportCsv'])->name('workspaces.report-csv');
+        Route::get('/tasks/{task}', [ProjectWorkspaceController::class, 'showTask'])->name('tasks.show');
+        Route::post('/tasks', [ProjectWorkspaceController::class, 'storeTask'])->name('tasks.store');
+        Route::patch('/tasks/{task}', [ProjectWorkspaceController::class, 'updateTask'])->name('tasks.update');
+        Route::patch('/tasks/{task}/status', [ProjectWorkspaceController::class, 'updateStatus'])->name('tasks.status');
+        Route::patch('/tasks/{task}/checklist', [ProjectWorkspaceController::class, 'toggleChecklist'])->name('tasks.checklist');
+        Route::delete('/tasks/{task}', [ProjectWorkspaceController::class, 'destroyTask'])->name('tasks.destroy');
+        Route::post('/tasks/{task}/comments', [ProjectWorkspaceController::class, 'storeComment'])->name('tasks.comments.store');
+        Route::post('/assets', [ProjectWorkspaceController::class, 'storeAsset'])->name('assets.store');
+        Route::get('/assets/{asset}/download', [ProjectWorkspaceController::class, 'downloadAsset'])->name('assets.download');
+        Route::delete('/assets/{asset}', [ProjectWorkspaceController::class, 'destroyAsset'])->name('assets.destroy');
+    });
+
+    // Portal Pelamar Kerja
+    Route::middleware('account:applicant')->prefix('career')->name('applicant.')->group(function (): void {
+        Route::get('/', [AppPortalController::class, 'applicantDashboard'])->name('dashboard');
+        Route::post('/apply/{jobOpening}', [RecruitmentV2Controller::class, 'applicantApply'])->name('apply');
+        Route::post('/onboarding/{application}', [RecruitmentV2Controller::class, 'applicantSubmitOnboarding'])->name('onboarding.submit');
+    });
+
+    // Portal Superadmin Platform (Terisolasi dari data operasional tenant)
+    Route::middleware('account:superadmin')->prefix('superadmin')->name('superadmin.')->group(function (): void {
+        Route::get('/', [AppPortalController::class, 'superadminDashboard'])->name('dashboard');
+        Route::get('/settings', [FoundationPlaceholderController::class, 'superadminSettings'])->name('settings');
+        Route::get('/monitoring', [AppPortalController::class, 'superadminMonitoring'])->name('monitoring');
+        Route::patch('/tenants/{tenant}', [AppPortalController::class, 'superadminUpdateTenant'])->name('tenants.update');
+        Route::post('/invoices', [BillingV2Controller::class, 'superadminStoreInvoice'])->name('invoices.store');
+        Route::post('/invoices/{invoice}/verify', [BillingV2Controller::class, 'superadminVerify'])->name('invoices.verify');
+        Route::get('/invoices/{invoice}/print', [BillingV2Controller::class, 'printInvoice'])->name('invoices.print');
+    });
+});

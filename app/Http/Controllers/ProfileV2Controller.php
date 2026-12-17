@@ -1,0 +1,203 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Models\Announcement;
+use App\Models\CompanyAsset;
+use App\Models\JobOpening;
+use App\Models\ProjectTask;
+use App\Models\User;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Hash;
+use Illuminate\View\View;
+
+class ProfileV2Controller extends Controller
+{
+    public function show(Request $request): View
+    {
+        $user = $request->user()->load(['tenant', 'companyRole', 'department', 'manager', 'workShift']);
+        $assignedAssets = $user->tenant_id
+            ? CompanyAsset::query()->where('tenant_id', $user->tenant_id)->where('assigned_to', $user->id)->where('status', 'Dipinjam')->latest()->get()
+            : collect();
+
+        return view('portals.profile.show', [
+            'user' => $user,
+            'assignedAssets' => $assignedAssets,
+        ]);
+    }
+
+    public function updateProfile(Request $request): RedirectResponse
+    {
+        $user = $request->user();
+        $validated = $request->validate([
+            'name' => ['required', 'string', 'max:150'],
+            'bank_name' => ['nullable', 'string', 'max:60'],
+            'bank_account' => ['nullable', 'string', 'max:60'],
+        ]);
+
+        $payload = ['name' => $validated['name']];
+        if ($user->account_type === 'company') {
+            $payload['bank_name'] = $validated['bank_name'] ?? $user->bank_name;
+            $payload['bank_account'] = $validated['bank_account'] ?? $user->bank_account;
+        }
+
+        $user->update($payload);
+
+        return back()->with('success', 'Profil pribadi berhasil diperbarui.');
+    }
+
+    public function updatePassword(Request $request): RedirectResponse
+    {
+        $validated = $request->validate([
+            'current_password' => ['required', 'current_password'],
+            'password' => ['required', 'string', 'min:6', 'confirmed'],
+        ]);
+
+        $request->user()->update([
+            'password' => Hash::make($validated['password']),
+        ]);
+
+        return back()->with('success', 'Kata sandi akun berhasil diperbarui.');
+    }
+
+    public function quickSearch(Request $request): JsonResponse
+    {
+        $user = $request->user()->load(['department', 'companyRole']);
+        $q = trim((string) $request->query('q', ''));
+        $results = [];
+
+        // 1. Role-aware menu shortcuts
+        $menus = [
+            ['title' => 'Profil & Keamanan Akun', 'sub' => 'Ganti password & aset dipinjam', 'url' => route('profile.show'), 'type' => 'Menu'],
+            ['title' => 'Kalender Terintegrasi', 'sub' => 'Agenda, cuti, deadline & interview', 'url' => route('calendar.index'), 'type' => 'Menu'],
+        ];
+
+        if ($user->isSuperadmin()) {
+            $menus[] = ['title' => 'Overview Platform SaaS', 'sub' => 'Kelola tenant & verifikasi invoice', 'url' => route('superadmin.dashboard'), 'type' => 'Menu'];
+            $menus[] = ['title' => 'Platform Settings', 'sub' => 'Konfigurasi global platform', 'url' => route('superadmin.settings'), 'type' => 'Menu'];
+            $menus[] = ['title' => 'System Monitoring', 'sub' => 'Statistik sistem & audit stream', 'url' => route('superadmin.monitoring'), 'type' => 'Menu'];
+        } elseif ($user->isApplicant()) {
+            $menus[] = ['title' => 'Portal Karir & Lamaran', 'sub' => 'Cari lowongan & pantau status', 'url' => route('applicant.dashboard'), 'type' => 'Menu'];
+        } else {
+            $menus[] = ['title' => 'Beranda & Absensi ESS', 'sub' => 'Clock-in GPS & selfie harian', 'url' => route('ess.dashboard'), 'type' => 'Menu'];
+            $menus[] = ['title' => 'Slip Gaji PDF', 'sub' => 'Lihat & cetak slip gaji resmi', 'url' => route('ess.payslips.index'), 'type' => 'Menu'];
+            $menus[] = ['title' => 'Evaluasi Kinerja Saya', 'sub' => 'Skor KPI & feedback atasan', 'url' => route('ess.performance.index'), 'type' => 'Menu'];
+            $menus[] = ['title' => 'Hub Komunikasi & Laporan', 'sub' => 'Pengumuman, chat divisi & laporan', 'url' => route('hub.index'), 'type' => 'Menu'];
+            $menus[] = ['title' => 'Employee Feedback & Pulse', 'sub' => 'Survei mood & saran karyawan', 'url' => route('feedback.index'), 'type' => 'Menu'];
+
+            if ($user->isFactoryRole()) {
+                $menus[] = ['title' => 'Instruksi Kerja Shift', 'sub' => 'SOP & target produksi pabrik', 'url' => route('factory.instructions'), 'type' => 'Menu'];
+                $menus[] = ['title' => 'Checklist Produksi', 'sub' => 'Input output, K3 & kendala', 'url' => route('factory.checklist'), 'type' => 'Menu'];
+                $menus[] = ['title' => 'Laporan K3 & Near Miss', 'sub' => 'Keselamatan kerja pabrik', 'url' => route('factory.safety'), 'type' => 'Menu'];
+                $menus[] = ['title' => 'Serah Terima Shift', 'sub' => 'Handover shift terstruktur', 'url' => route('factory.handover'), 'type' => 'Menu'];
+            } else {
+                $menus[] = ['title' => 'My Tasks / Team Tasks', 'sub' => 'Tugas harian & berulang', 'url' => route('tasks.index'), 'type' => 'Menu'];
+                $menus[] = ['title' => 'Work Requests Lintas Divisi', 'sub' => 'Tiket permintaan antar divisi', 'url' => route('work-requests.index'), 'type' => 'Menu'];
+            }
+
+            if ($user->hasAnyPermission(['dashboard.hr', 'employees.create_edit', 'employees.manage'])) {
+                $menus[] = ['title' => 'HR Workspace', 'sub' => 'Tugas operasional HR & review', 'url' => route('hr.workspace'), 'type' => 'Menu'];
+                $menus[] = ['title' => 'HRIS Suite (Org Chart & Dokumen)', 'sub' => 'Struktur organisasi, kontrak & sertifikasi', 'url' => route('hris.suite'), 'type' => 'Menu'];
+            }
+            if ($user->hasPermission('settings.manage')) {
+                $menus[] = ['title' => 'Integrasi & Automasi', 'sub' => 'API mesin absensi, .ics & pengingat', 'url' => route('app.integrations.index'), 'type' => 'Menu'];
+            }
+
+            if ($user->isManagementPortal()) {
+                $menus[] = ['title' => 'Dashboard Manajemen', 'sub' => 'Ringkasan tim & operasional', 'url' => route('app.dashboard'), 'type' => 'Menu'];
+            }
+            if ($user->hasAnyPermission(['employees.view', 'employees.manage'])) {
+                $menus[] = ['title' => 'Direktori Karyawan', 'sub' => 'Data staf, rekening & log karir', 'url' => route('app.employees.index'), 'type' => 'Menu'];
+            }
+            if ($user->hasPermission('employees.manage')) {
+                $menus[] = ['title' => 'Inventaris & Aset Perusahaan', 'sub' => 'Laptop, ID card, seragam/APD', 'url' => route('app.assets.index'), 'type' => 'Menu'];
+                $menus[] = ['title' => 'Offboarding & Paklaring', 'sub' => 'Resign, habis kontrak & PHK', 'url' => route('app.offboarding.index'), 'type' => 'Menu'];
+            }
+            if ($user->hasAnyPermission(['employees.manage', 'workspace.manage_division', 'workspace.view_all'])) {
+                $menus[] = ['title' => 'Evaluasi Kinerja & KPI', 'sub' => 'Penilaian performa berkala tim', 'url' => route('app.performance.index'), 'type' => 'Menu'];
+            }
+            if ($user->hasAnyPermission(['payroll.view', 'payroll.manage', 'payroll.approve_final'])) {
+                $menus[] = ['title' => 'Finance & Payroll', 'sub' => 'Hitung gaji, bonus & CSV bank', 'url' => route('app.payroll.index'), 'type' => 'Menu'];
+            }
+            if ($user->hasPermission('billing.manage')) {
+                $menus[] = ['title' => 'Paket & Tagihan SaaS', 'sub' => 'Kuota paket & cetak invoice PDF', 'url' => route('app.billing.index'), 'type' => 'Menu'];
+            }
+            if (! ($user->department?->isFieldMode())) {
+                $menus[] = ['title' => 'Project Management', 'sub' => 'Board, List, Gantt & Assets', 'url' => route('projects.index'), 'type' => 'Menu'];
+            }
+        }
+
+        foreach ($menus as $m) {
+            if ($q === '' || stripos($m['title'].' '.$m['sub'], $q) !== false) {
+                $results[] = $m;
+            }
+        }
+
+        // 2. Dynamic database records when query >= 2 chars
+        if (strlen($q) >= 2 && $user->tenant_id) {
+            if ($user->hasAnyPermission(['employees.view', 'employees.manage'])) {
+                $emps = User::query()
+                    ->where('tenant_id', $user->tenant_id)
+                    ->where('account_type', 'company')
+                    ->where(fn ($w) => $w->where('name', 'like', "%{$q}%")->orWhere('employee_code', 'like', "%{$q}%")->orWhere('position_title', 'like', "%{$q}%"))
+                    ->take(5)
+                    ->get();
+
+                foreach ($emps as $e) {
+                    $results[] = [
+                        'title' => $e->name,
+                        'sub' => ($e->employee_code ?: 'Karyawan').' • '.($e->position_title ?: '-'),
+                        'url' => route('app.employees.show', $e),
+                        'type' => 'Karyawan',
+                    ];
+                }
+            }
+
+            if (! ($user->department?->isFieldMode())) {
+                $tasks = ProjectTask::query()
+                    ->where('tenant_id', $user->tenant_id)
+                    ->where('title', 'like', "%{$q}%")
+                    ->take(4)
+                    ->get();
+
+                foreach ($tasks as $t) {
+                    $results[] = [
+                        'title' => $t->title,
+                        'sub' => "{$t->status} • Prioritas {$t->priority}",
+                        'url' => route('projects.index', ['tab' => 'board']),
+                        'type' => 'Tugas',
+                    ];
+                }
+            }
+
+            $anns = Announcement::query()
+                ->where('tenant_id', $user->tenant_id)
+                ->where('title', 'like', "%{$q}%")
+                ->take(3)
+                ->get();
+
+            foreach ($anns as $a) {
+                $results[] = [
+                    'title' => $a->title,
+                    'sub' => 'Pengumuman Perusahaan',
+                    'url' => route('hub.index', ['tab' => 'announcements']),
+                    'type' => 'Pengumuman',
+                ];
+            }
+        } elseif (strlen($q) >= 2 && $user->isApplicant()) {
+            $jobs = JobOpening::query()->where('is_open', true)->where('title', 'like', "%{$q}%")->take(5)->get();
+            foreach ($jobs as $j) {
+                $results[] = [
+                    'title' => $j->title,
+                    'sub' => ($j->location ?: 'Indonesia').' • '.($j->salary_range ?: ''),
+                    'url' => route('applicant.dashboard'),
+                    'type' => 'Lowongan',
+                ];
+            }
+        }
+
+        return response()->json(['items' => array_slice($results, 0, 12)]);
+    }
+}

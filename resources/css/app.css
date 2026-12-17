@@ -1,0 +1,78 @@
+@import 'tailwindcss';
+
+@source '../../vendor/laravel/framework/src/Illuminate/Pagination/resources/views/*.blade.php';
+@source '../../storage/framework/views/*.php';
+@source '../**/*.blade.php';
+@source '../**/*.js';
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+/* =========================================================================
+   AEROHR v2 — Official Brand Typography & Color System
+   Font: Plus Jakarta Sans (300–800)
+   Palette: Primary Blue #0066FF | Accent Orange #FFA000 | Deep Slate #0B132B
+            Slate Gray #475569 | Cool Tint #F0F5FF | Pure White #FFFFFF
+   Style: Minimalist Modern (Shodai-inspired) + Dual-Theme (Light & Dark)
+   ========================================================================= */
+
+@theme {
+    --font-sans: 'Plus Jakarta Sans', ui-sans-serif, system-ui, -apple-system, sans-serif;
+    --color-aero-blue: #0066FF;
+    --color-aero-blue-hover: #0052CC;
+    --color-aero-orange: #FFA000;
+    --color-deep-slate: #0B132B;
+    --color-slate-gray: #475569;
+    --color-cool-tint: #F0F5FF;
+}
+
+:root {
+    --bg-canvas: #F0F5FF;
+    --bg-surface: #FFFFFF;
+    --bg-surface-muted: #F8FAFC;
+    --text-primary: #0B132B;
+    --text-secondary: #475569;
+    --border-subtle: #E2E8F0;
+    --brand-primary: #0066FF;
+    --brand-accent: #FFA000;
+}
+
+.dark {
+    --bg-canvas: #070B18;
+    --bg-surface: #0B132B;
+    --bg-surface-muted: #111C3A;
+    --text-primary: #F8FAFC;
+    --text-secondary: #94A3B8;
+    --border-subtle: #1E293B;
+    --brand-primary: #0066FF;
+    --brand-accent: #FFA000;
+}
+
+html {
+    font-family: 'Plus Jakarta Sans', ui-sans-serif, system-ui, sans-serif;
+    scroll-behavior: smooth;
+}
+
+body {
+    transition: background-color 200ms ease, color 200ms ease;
+}
+
+/* Minimalist subtle surface utilities */
+.aero-card {
+    background-color: var(--bg-surface);
+    border: 1px solid var(--border-subtle);
+    border-radius: 16px;
+}
+
+.aero-input {
+    background-color: var(--bg-surface-muted);
+    border: 1px solid var(--border-subtle);
+    color: var(--text-primary);
+    border-radius: 12px;
+    transition: border-color 150ms ease, box-shadow 150ms ease;
+}
+
+.aero-input:focus {
+    outline: none;
+    border-color: #0066FF;
+    box-shadow: 0 0 0 3px rgba(0, 102, 255, 0.14);
+}
