@@ -10,6 +10,7 @@ use App\Models\EmployeeDocument;
 use App\Models\IntegrationConfig;
 use App\Models\User;
 use App\Services\ActivityNotificationService;
+use App\Support\TenantContext;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -42,21 +43,32 @@ class IntegrationV3Controller extends Controller
         ]);
 
         $existing = IntegrationConfig::where('tenant_id', $user->tenant_id)->where('provider', $validated['provider'])->first();
-        $apiKey = $existing?->api_key ?: 'aero_'.Str::random(24);
+        $plainNewKey = null;
+        if (! $existing?->api_key || $request->boolean('rotate_key')) {
+            $plainNewKey = 'aero_'.Str::random(24);
+            $storedKey = 'hmac:'.hash_hmac('sha256', $plainNewKey, (string) config('app.key'));
+        } else {
+            $storedKey = $existing->api_key;
+        }
 
         $cfg = IntegrationConfig::query()->updateOrCreate(
             ['tenant_id' => $user->tenant_id, 'provider' => $validated['provider']],
             [
                 'label' => $validated['label'],
                 'endpoint_url' => $validated['endpoint_url'] ?? null,
-                'api_key' => $apiKey,
+                'api_key' => $storedKey,
                 'is_enabled' => $request->boolean('is_enabled', true),
             ]
         );
 
-        ActivityNotificationService::audit($user, 'integration.updated', $cfg->provider, "Status: ".($cfg->is_enabled ? 'Aktif' : 'Nonaktif'), 'IntegrationConfig', $cfg->id);
+        ActivityNotificationService::audit($user, 'integration.updated', $cfg->provider, 'Status: '.($cfg->is_enabled ? 'Aktif' : 'Nonaktif').($plainNewKey ? ' (API Key digenerate/rotasi)' : ''), 'IntegrationConfig', $cfg->id);
 
-        return back()->with('success', "Integrasi \"{$cfg->label}\" berhasil disimpan.");
+        $redirect = back()->with('success', "Integrasi \"{$cfg->label}\" berhasil disimpan.");
+        if ($plainNewKey) {
+            $redirect->with('new_integration_api_key', $plainNewKey);
+        }
+
+        return $redirect;
     }
 
     public function runExpiryReminders(Request $request): RedirectResponse
@@ -152,14 +164,37 @@ class IntegrationV3Controller extends Controller
      */
     public function pushAttendanceMachine(Request $request): JsonResponse
     {
-        $apiKey = (string) $request->header('X-Aero-Integration-Key', '');
-        $config = IntegrationConfig::where('provider', 'fingerprint_machine')
-            ->where('is_enabled', true)
-            ->where('api_key', $apiKey)
-            ->first();
-
-        if (! $config || $apiKey === '') {
+        $apiKey = trim((string) $request->header('X-Aero-Integration-Key', ''));
+        if ($apiKey === '') {
             return response()->json(['ok' => false, 'message' => 'API Key integrasi mesin absensi tidak valid.'], 401);
+        }
+
+        $expectedHmac = 'hmac:'.hash_hmac('sha256', $apiKey, (string) config('app.key'));
+        $candidates = IntegrationConfig::query()
+            ->with('tenant')
+            ->where('provider', 'fingerprint_machine')
+            ->where('is_enabled', true)
+            ->get();
+
+        $config = $candidates->first(function (IntegrationConfig $cfg) use ($apiKey, $expectedHmac): bool {
+            $stored = (string) ($cfg->api_key ?? '');
+            if ($stored === '') {
+                return false;
+            }
+            if (str_starts_with($stored, 'hmac:')) {
+                return hash_equals($stored, $expectedHmac);
+            }
+
+            // Backward-compatible constant-time check for legacy plaintext keys
+            return hash_equals($stored, $apiKey);
+        });
+
+        if (! $config) {
+            return response()->json(['ok' => false, 'message' => 'API Key integrasi mesin absensi tidak valid.'], 401);
+        }
+
+        if (! $config->tenant?->is_active) {
+            return response()->json(['ok' => false, 'message' => 'Tenant perusahaan sedang nonaktif.'], 403);
         }
 
         $validated = $request->validate([
@@ -169,32 +204,35 @@ class IntegrationV3Controller extends Controller
             'status' => ['nullable', Rule::in(['Hadir', 'Terlambat'])],
         ]);
 
-        $emp = User::where('tenant_id', $config->tenant_id)
-            ->where('employee_code', $validated['employee_code'])
-            ->first();
+        return TenantContext::runAs((int) $config->tenant_id, function () use ($config, $validated): JsonResponse {
+            $emp = User::where('tenant_id', $config->tenant_id)
+                ->where('employee_code', $validated['employee_code'])
+                ->where('is_active', true)
+                ->first();
 
-        if (! $emp) {
-            return response()->json(['ok' => false, 'message' => 'Kode karyawan tidak ditemukan pada tenant ini.'], 404);
-        }
+            if (! $emp) {
+                return response()->json(['ok' => false, 'message' => 'Kode karyawan tidak ditemukan pada tenant ini.'], 404);
+            }
 
-        $log = AttendanceLog::query()->updateOrCreate(
-            ['user_id' => $emp->id, 'attendance_date' => $validated['attendance_date']],
-            [
-                'tenant_id' => $config->tenant_id,
-                'work_shift_id' => $emp->work_shift_id,
-                'clock_in_at' => $validated['attendance_date'].' '.$validated['clock_in'].':00',
-                'status' => $validated['status'] ?? 'Hadir',
-                'mood' => 'mesin',
-            ]
-        );
+            $log = AttendanceLog::query()->updateOrCreate(
+                ['user_id' => $emp->id, 'attendance_date' => $validated['attendance_date']],
+                [
+                    'tenant_id' => $config->tenant_id,
+                    'work_shift_id' => $emp->work_shift_id,
+                    'clock_in_at' => $validated['attendance_date'].' '.$validated['clock_in'].':00',
+                    'status' => $validated['status'] ?? 'Hadir',
+                    'mood' => 'mesin',
+                ]
+            );
 
-        $config->update(['last_synced_at' => now()]);
-        ActivityNotificationService::audit($emp, 'integration.attendance_pushed', $emp->employee_code, "Sinkron mesin absensi: {$validated['attendance_date']} {$validated['clock_in']}", 'AttendanceLog', $log->id);
+            $config->update(['last_synced_at' => now()]);
+            ActivityNotificationService::audit($emp, 'integration.attendance_pushed', $emp->employee_code, "Sinkron mesin absensi: {$validated['attendance_date']} {$validated['clock_in']}", 'AttendanceLog', $log->id);
 
-        return response()->json([
-            'ok' => true,
-            'attendance_id' => $log->id,
-            'employee' => $emp->name,
-        ]);
+            return response()->json([
+                'ok' => true,
+                'attendance_id' => $log->id,
+                'employee' => $emp->name,
+            ]);
+        });
     }
 }

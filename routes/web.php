@@ -31,7 +31,7 @@ Route::view('/', 'landing')->name('home');
 
 // External Machine / Fingerprint Integration API (secured via X-Aero-Integration-Key header + rate limit)
 Route::post('/integrations/attendance-push', [IntegrationV3Controller::class, 'pushAttendanceMachine'])
-    ->middleware('throttle:60,1')
+    ->middleware('throttle:attendance-webhook')
     ->name('integrations.attendance-push');
 
 // Switch Bahasa (Default: Indonesia 'id' | Opsi: English 'en')
@@ -52,16 +52,18 @@ Route::middleware('guest')->group(function (): void {
 Route::middleware('auth')->group(function (): void {
     Route::post('/logout', [AuthController::class, 'logout'])->name('logout');
 
-    // Notifications Drawer, Integrated Calendar, Profile & Global Quick Search (Available for ALL 7 Roles)
-    Route::post('/notifications/{notification}/read', [NotificationV2Controller::class, 'markRead'])->name('notifications.read');
-    Route::post('/notifications/read-all', [NotificationV2Controller::class, 'markAllRead'])->name('notifications.read-all');
-    Route::get('/calendar', [CalendarV2Controller::class, 'index'])->name('calendar.index');
-    Route::post('/calendar/events', [CalendarV2Controller::class, 'store'])->name('calendar.events.store');
-    Route::get('/evidence/{type}/{id}', [EssOperationsController::class, 'viewEvidence'])->name('evidence.show');
-    Route::get('/profile', [ProfileV2Controller::class, 'show'])->name('profile.show');
-    Route::patch('/profile', [ProfileV2Controller::class, 'updateProfile'])->name('profile.update');
-    Route::patch('/profile/password', [ProfileV2Controller::class, 'updatePassword'])->name('profile.password');
-    Route::get('/search', [ProfileV2Controller::class, 'quickSearch'])->name('search.quick');
+    // Notifications Drawer, Integrated Calendar, Profile & Global Quick Search (Active Account & Tenant Protected)
+    Route::middleware('active.account')->group(function (): void {
+        Route::post('/notifications/{notification}/read', [NotificationV2Controller::class, 'markRead'])->name('notifications.read');
+        Route::post('/notifications/read-all', [NotificationV2Controller::class, 'markAllRead'])->name('notifications.read-all');
+        Route::get('/calendar', [CalendarV2Controller::class, 'index'])->name('calendar.index');
+        Route::post('/calendar/events', [CalendarV2Controller::class, 'store'])->name('calendar.events.store');
+        Route::get('/evidence/{type}/{id}', [EssOperationsController::class, 'viewEvidence'])->name('evidence.show');
+        Route::get('/profile', [ProfileV2Controller::class, 'show'])->name('profile.show');
+        Route::patch('/profile', [ProfileV2Controller::class, 'updateProfile'])->name('profile.update');
+        Route::patch('/profile/password', [ProfileV2Controller::class, 'updatePassword'])->name('profile.password');
+        Route::get('/search', [ProfileV2Controller::class, 'quickSearch'])->name('search.quick');
+    });
 
     // Portal Manajemen Adaptif (Owner, HR Manager, HR Staff, Finance/Payroll, Manager Kantor, Mandor Pabrik, Custom Roles)
     Route::middleware(['account:company', 'tenant.isolated'])->prefix('app')->name('app.')->group(function (): void {

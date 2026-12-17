@@ -2,11 +2,14 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\BelongsToTenant;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class FactorySafetyIncident extends Model
 {
+    use BelongsToTenant;
+
     protected $fillable = [
         'tenant_id', 'department_id', 'office_location_id', 'reported_by', 'pic_id',
         'incident_type', 'severity', 'location_detail', 'description',

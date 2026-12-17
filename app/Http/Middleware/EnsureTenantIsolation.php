@@ -2,6 +2,7 @@
 
 namespace App\Http\Middleware;
 
+use App\Support\TenantContext;
 use Closure;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -10,6 +11,7 @@ use Symfony\Component\HttpFoundation\Response;
  * Enforces strict multi-tenant isolation on all company operational routes:
  * - Blocks Superadmin & Applicants from entering tenant operational workspaces.
  * - Requires active company user with valid active tenant.
+ * - Initializes & cleans up TenantContext for automatic Eloquent Global Scope isolation.
  * - Verifies route-bound Eloquent models carrying tenant_id belong to the actor's tenant.
  */
 class EnsureTenantIsolation
@@ -38,6 +40,6 @@ class EnsureTenantIsolation
             }
         }
 
-        return $next($request);
+        return TenantContext::runAs((int) $user->tenant_id, fn () => $next($request));
     }
 }

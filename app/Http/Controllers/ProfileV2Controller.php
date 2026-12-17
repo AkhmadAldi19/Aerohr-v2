@@ -7,6 +7,7 @@ use App\Models\CompanyAsset;
 use App\Models\JobOpening;
 use App\Models\ProjectTask;
 use App\Models\User;
+use App\Support\AccessScope;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -137,15 +138,12 @@ class ProfileV2Controller extends Controller
 
         // 2. Dynamic database records when query >= 2 chars
         if (strlen($q) >= 2 && $user->tenant_id) {
-            if ($user->hasAnyPermission(['employees.view', 'employees.manage'])) {
-                $emps = User::query()
-                    ->where('tenant_id', $user->tenant_id)
-                    ->where('account_type', 'company')
-                    ->where(fn ($w) => $w->where('name', 'like', "%{$q}%")->orWhere('employee_code', 'like', "%{$q}%")->orWhere('position_title', 'like', "%{$q}%"))
-                    ->take(5)
-                    ->get();
+            if ($user->hasAnyPermission(['employees.view', 'employees.manage', 'employees.create_edit'])) {
+                $empQuery = User::query()
+                    ->where(fn ($w) => $w->where('name', 'like', "%{$q}%")->orWhere('employee_code', 'like', "%{$q}%")->orWhere('position_title', 'like', "%{$q}%"));
+                AccessScope::scopeUsersQuery($empQuery, $user);
 
-                foreach ($emps as $e) {
+                foreach ($empQuery->take(5)->get() as $e) {
                     $results[] = [
                         'title' => $e->name,
                         'sub' => ($e->employee_code ?: 'Karyawan').' • '.($e->position_title ?: '-'),
@@ -156,17 +154,46 @@ class ProfileV2Controller extends Controller
             }
 
             if (! ($user->department?->isFieldMode())) {
-                $tasks = ProjectTask::query()
+                $canViewHrOps = $user->roleSlug() === 'owner'
+                    || $user->hasAnyPermission(['dashboard.hr', 'employees.manage', 'employees.create_edit']);
+                $canViewAllTasks = $user->roleSlug() === 'owner' || $user->hasPermission('workspace.view_all');
+
+                $tasksQuery = ProjectTask::query()
                     ->where('tenant_id', $user->tenant_id)
                     ->where('title', 'like', "%{$q}%")
-                    ->take(4)
-                    ->get();
+                    ->where(function ($vis) use ($user): void {
+                        if ($user->roleSlug() === 'owner') {
+                            return;
+                        }
+                        $vis->where('visibility', '!=', 'private')
+                            ->orWhereNull('visibility')
+                            ->orWhere('created_by', $user->id)
+                            ->orWhere('assigned_to', $user->id)
+                            ->orWhere('reviewer_id', $user->id);
+                    });
 
-                foreach ($tasks as $t) {
+                if (! $canViewHrOps) {
+                    $tasksQuery->where('task_kind', '!=', 'hr_ops');
+                }
+
+                if (! $canViewAllTasks) {
+                    $tasksQuery->where(function ($scopeQ) use ($user): void {
+                        $scopeQ->where('created_by', $user->id)
+                            ->orWhere('assigned_to', $user->id)
+                            ->orWhere('reviewer_id', $user->id);
+                        if ($user->department_id) {
+                            $scopeQ->orWhere('department_id', $user->department_id);
+                        }
+                    });
+                }
+
+                foreach ($tasksQuery->take(4)->get() as $t) {
                     $results[] = [
                         'title' => $t->title,
                         'sub' => "{$t->status} • Prioritas {$t->priority}",
-                        'url' => route('projects.index', ['tab' => 'board']),
+                        'url' => $t->task_kind === 'project'
+                            ? route('projects.index', ['view' => 'board'])
+                            : route('tasks.index', ['view' => 'my']),
                         'type' => 'Tugas',
                     ];
                 }

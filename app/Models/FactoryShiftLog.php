@@ -2,11 +2,14 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\BelongsToTenant;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class FactoryShiftLog extends Model
 {
+    use BelongsToTenant;
+
     protected $fillable = [
         'tenant_id', 'factory_shift_plan_id', 'operator_id', 'actual_output',
         'reject_output', 'quality_status', 'downtime_minutes', 'downtime_reason', 'operator_notes',

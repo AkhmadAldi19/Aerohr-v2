@@ -23,7 +23,7 @@ class CalendarV2Controller extends Controller
         $events = [];
 
         if ($user->isSuperadmin()) {
-            foreach (CalendarEvent::query()->latest('event_date')->take(100)->get() as $ev) {
+            foreach (CalendarEvent::query()->whereNull('tenant_id')->latest('event_date')->take(100)->get() as $ev) {
                 $events[] = [
                     'date' => $ev->event_date->format('Y-m-d'),
                     'title' => $ev->title,
@@ -109,7 +109,16 @@ class CalendarV2Controller extends Controller
 
             // 4. Project Task Deadlines (Office divisions only, or org-wide for HR/Owner)
             if ($user->hasPermission('workspace.view_all') || ! ($user->department?->isFieldMode())) {
-                $tasksQ = ProjectTask::query()->with('assignee')->where('tenant_id', $tenantId)->whereNotNull('due_date');
+                $tasksQ = ProjectTask::query()
+                    ->with('assignee')
+                    ->where('tenant_id', $tenantId)
+                    ->whereNotNull('due_date')
+                    ->where(function ($q) use ($user): void {
+                        $q->where('visibility', '!=', 'private')
+                            ->orWhereNull('visibility')
+                            ->orWhere('created_by', $user->id)
+                            ->orWhere('assigned_to', $user->id);
+                    });
                 if (! $user->hasPermission('workspace.view_all')) {
                     $tasksQ->where('department_id', $user->department_id);
                 }
@@ -155,7 +164,9 @@ class CalendarV2Controller extends Controller
             }
         }
 
-        $canCreate = $user->isSuperadmin() || $user->hasAnyPermission(['schedule.manage', 'employees.manage', 'workspace.manage_division']);
+        $canCreate = ! $user->isSuperadmin()
+            && ! $user->isApplicant()
+            && $user->hasAnyPermission(['schedule.manage', 'employees.manage', 'workspace.manage_division']);
         $departments = $user->tenant_id
             ? Department::query()->where('tenant_id', $user->tenant_id)->orderBy('name')->get()
             : collect();
@@ -171,20 +182,26 @@ class CalendarV2Controller extends Controller
     public function store(Request $request): RedirectResponse
     {
         $user = $request->user();
-        abort_unless($user->isSuperadmin() || $user->hasAnyPermission(['schedule.manage', 'employees.manage', 'workspace.manage_division']), 403);
+        abort_if($user->isSuperadmin() || $user->isApplicant() || ! $user->tenant_id, 403, 'Anda tidak diizinkan membuat agenda perusahaan.');
+        abort_unless($user->hasAnyPermission(['schedule.manage', 'employees.manage', 'workspace.manage_division']), 403);
 
         $validated = $request->validate([
             'title' => ['required', 'string', 'max:160'],
             'category' => ['required', Rule::in(['Agenda', 'Libur', 'Meeting', 'Shift', 'Training'])],
             'event_date' => ['required', 'date'],
             'start_time' => ['nullable', 'date_format:H:i'],
-            'department_id' => ['nullable', 'integer'],
+            'department_id' => ['nullable', 'integer', Rule::exists('departments', 'id')->where('tenant_id', $user->tenant_id)],
             'notes' => ['nullable', 'string', 'max:255'],
         ]);
 
+        $deptId = ($validated['department_id'] ?? null) ?: null;
+        if (! $user->hasAnyPermission(['schedule.manage', 'employees.manage']) && $user->department_id) {
+            $deptId = $user->department_id;
+        }
+
         CalendarEvent::query()->create([
             'tenant_id' => $user->tenant_id,
-            'department_id' => ($validated['department_id'] ?? null) ?: null,
+            'department_id' => $deptId,
             'created_by' => $user->id,
             'title' => $validated['title'],
             'category' => $validated['category'],

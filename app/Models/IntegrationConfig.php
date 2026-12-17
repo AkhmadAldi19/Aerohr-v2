@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class IntegrationConfig extends Model
 {
@@ -14,5 +15,10 @@ class IntegrationConfig extends Model
     protected function casts(): array
     {
         return ['is_enabled' => 'boolean', 'last_synced_at' => 'datetime'];
+    }
+
+    public function tenant(): BelongsTo
+    {
+        return $this->belongsTo(Tenant::class);
     }
 }

@@ -2,11 +2,14 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\BelongsToTenant;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class FactoryShiftHandover extends Model
 {
+    use BelongsToTenant;
+
     protected $fillable = [
         'tenant_id', 'department_id', 'office_location_id', 'from_shift_id',
         'to_shift_id', 'handover_date', 'created_by', 'received_by',

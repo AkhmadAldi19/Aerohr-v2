@@ -105,21 +105,24 @@ class ReportingCenterController extends Controller
 
             case 'attendance':
                 $lines[] = 'Tanggal,Karyawan,Divisi,Jam Masuk,Jam Pulang,Status';
-                foreach (AttendanceLog::with('user.department')->where('tenant_id', $tenantId)->latest('attendance_date')->take(500)->get() as $a) {
+                $scopedIds = AccessScope::scopeUsersQuery(User::query(), $user)->pluck('id');
+                foreach (AttendanceLog::with('user.department')->where('tenant_id', $tenantId)->whereIn('user_id', $scopedIds)->latest('attendance_date')->take(500)->get() as $a) {
                     $lines[] = implode(',', [$a->attendance_date?->toDateString() ?? '-', $this->csv($a->user?->name ?? '-'), $this->csv($a->user?->department?->name ?? '-'), $a->clock_in_at?->format('H:i') ?? '-', $a->clock_out_at?->format('H:i') ?? '-', $a->status]);
                 }
                 break;
 
             case 'leaves':
                 $lines[] = 'Karyawan,Jenis Cuti,Mulai,Selesai,Jumlah Hari,Status';
-                foreach (LeaveRequest::with('user')->where('tenant_id', $tenantId)->latest()->take(500)->get() as $l) {
+                $scopedIds = AccessScope::scopeUsersQuery(User::query(), $user)->pluck('id');
+                foreach (LeaveRequest::with('user')->where('tenant_id', $tenantId)->whereIn('user_id', $scopedIds)->latest()->take(500)->get() as $l) {
                     $lines[] = implode(',', [$this->csv($l->user?->name ?? '-'), $this->csv($l->type), $l->start_date?->toDateString() ?? '-', $l->end_date?->toDateString() ?? '-', $l->days_count, $l->status]);
                 }
                 break;
 
             case 'overtimes':
                 $lines[] = 'Karyawan,Tanggal,Jam,Alasan,Status';
-                foreach (OvertimeRequest::with('user')->where('tenant_id', $tenantId)->latest()->take(500)->get() as $o) {
+                $scopedIds = AccessScope::scopeUsersQuery(User::query(), $user)->pluck('id');
+                foreach (OvertimeRequest::with('user')->where('tenant_id', $tenantId)->whereIn('user_id', $scopedIds)->latest()->take(500)->get() as $o) {
                     $lines[] = implode(',', [$this->csv($o->user?->name ?? '-'), $o->overtime_date?->toDateString() ?? '-', $o->hours, $this->csv($o->reason), $o->status]);
                 }
                 break;

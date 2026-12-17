@@ -2,11 +2,14 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\BelongsToTenant;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class EmployeeDocument extends Model
 {
+    use BelongsToTenant;
+
     protected $fillable = [
         'tenant_id', 'user_id', 'uploaded_by', 'title', 'category',
         'file_path', 'original_name', 'expires_at', 'is_sensitive', 'notes',
