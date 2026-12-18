@@ -20,6 +20,12 @@ class PayrollConfig extends Model
         'tax_threshold',
         'late_penalty_per_day',
         'unpaid_leave_deduction_per_day',
+        'cutoff_day',
+        'payment_day',
+        'proration_mode',
+        'rounding_unit',
+        'effective_date',
+        'payslip_footer_note',
         'formula_notes',
         'updated_by',
     ];
@@ -35,6 +41,10 @@ class PayrollConfig extends Model
             'tax_threshold' => 'integer',
             'late_penalty_per_day' => 'integer',
             'unpaid_leave_deduction_per_day' => 'integer',
+            'cutoff_day' => 'integer',
+            'payment_day' => 'integer',
+            'rounding_unit' => 'integer',
+            'effective_date' => 'date',
         ];
     }
 

@@ -10,6 +10,8 @@ class OfficeLocation extends Model
     protected $fillable = [
         'tenant_id',
         'name',
+        'code',
+        'location_type',
         'address',
         'latitude',
         'longitude',

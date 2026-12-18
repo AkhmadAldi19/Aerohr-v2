@@ -66,23 +66,64 @@ class ShiftAttendanceController extends Controller
 
     public function storeShift(Request $request): RedirectResponse
     {
-        $tenant = $request->user()->tenant;
+        $actor = $request->user();
+        $tenant = $actor->tenant;
 
         $validated = $request->validate([
             'name' => ['required', 'string', 'max:80'],
+            'schedule_type' => ['nullable', Rule::in(['office', 'flexible', 'factory'])],
             'start_time' => ['required', 'date_format:H:i'],
             'end_time' => ['required', 'date_format:H:i'],
+            'is_overnight' => ['nullable', 'boolean'],
+            'break_minutes' => ['nullable', 'integer', 'min:0', 'max:240'],
             'late_tolerance_minutes' => ['required', 'integer', 'min:0', 'max:120'],
+            'early_leave_tolerance_minutes' => ['nullable', 'integer', 'min:0', 'max:120'],
+            'working_days' => ['nullable', 'array'],
+            'working_days.*' => ['integer', 'min:1', 'max:7'],
+            'overtime_eligible' => ['nullable', 'boolean'],
+            'effective_date' => ['nullable', 'date'],
+            'office_location_id' => ['nullable', 'integer'],
         ]);
 
-        WorkShift::query()->create([
+        if (! empty($validated['office_location_id'])) {
+            $locOk = \App\Models\OfficeLocation::query()
+                ->where('tenant_id', $tenant->id)
+                ->where('id', $validated['office_location_id'])
+                ->exists();
+            if (! $locOk) {
+                return back()->withErrors(['office_location_id' => 'Lokasi shift tidak valid untuk tenant ini.']);
+            }
+        }
+
+        $isOvernight = $request->has('is_overnight')
+            ? $request->boolean('is_overnight')
+            : ($validated['end_time'] <= $validated['start_time']);
+
+        $shift = WorkShift::query()->create([
             'tenant_id' => $tenant->id,
             'name' => $validated['name'],
+            'schedule_type' => $validated['schedule_type'] ?? 'office',
             'start_time' => $validated['start_time'].':00',
             'end_time' => $validated['end_time'].':00',
+            'is_overnight' => $isOvernight,
+            'break_minutes' => (int) ($validated['break_minutes'] ?? 60),
             'late_tolerance_minutes' => $validated['late_tolerance_minutes'],
+            'early_leave_tolerance_minutes' => (int) ($validated['early_leave_tolerance_minutes'] ?? 15),
+            'working_days' => $validated['working_days'] ?? [1, 2, 3, 4, 5],
+            'overtime_eligible' => $request->has('overtime_eligible') ? $request->boolean('overtime_eligible') : true,
+            'effective_date' => $validated['effective_date'] ?? null,
+            'office_location_id' => $validated['office_location_id'] ?? null,
             'is_active' => true,
         ]);
+
+        ActivityNotificationService::audit(
+            $actor,
+            'shift.created',
+            $shift->name,
+            "Tipe: {$shift->schedule_type} | {$validated['start_time']}–{$validated['end_time']}".($isOvernight ? ' (Overnight)' : ''),
+            'WorkShift',
+            $shift->id
+        );
 
         return back()->with('success', "Shift \"{$validated['name']}\" berhasil ditambahkan.");
     }

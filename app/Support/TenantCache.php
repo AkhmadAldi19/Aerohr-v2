@@ -34,6 +34,11 @@ final class TenantCache
         return Cache::get(self::key($tenantId, $resource, $identifier, $userId), $default);
     }
 
+    public static function remember(int $tenantId, string $resource, string $identifier, int $ttlSeconds, \Closure $callback, ?int $userId = null): mixed
+    {
+        return Cache::remember(self::key($tenantId, $resource, $identifier, $userId), $ttlSeconds, $callback);
+    }
+
     public static function forget(int $tenantId, string $resource, string $identifier = 'default', ?int $userId = null): bool
     {
         return Cache::forget(self::key($tenantId, $resource, $identifier, $userId));

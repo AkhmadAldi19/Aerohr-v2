@@ -13,6 +13,7 @@ use App\Models\Project;
 use App\Models\ProjectTask;
 use App\Models\User;
 use App\Services\ActivityNotificationService;
+use App\Services\EntitlementService;
 use App\Support\AccessScope;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
@@ -21,25 +22,27 @@ use Illuminate\View\View;
 class ReportingCenterController extends Controller
 {
     public const REPORTS = [
-        'employees' => ['label' => 'Employee Reports', 'desc' => 'Direktori karyawan aktif, kontrak, divisi & jabatan (dengan proteksi privasi gaji/bank).', 'perms' => ['employees.view', 'employees.create_edit', 'employees.manage']],
-        'attendance' => ['label' => 'Attendance Reports', 'desc' => 'Rekap kehadiran, jam masuk/pulang, dan keterlambatan.', 'perms' => ['attendance.view_all', 'attendance.view_team', 'employees.manage']],
-        'leaves' => ['label' => 'Leave Reports', 'desc' => 'Rekap pengajuan cuti, durasi hari, dan status persetujuan.', 'perms' => ['leave.approve_l1', 'leave.review_hr', 'leave.approve_final', 'employees.manage']],
-        'overtimes' => ['label' => 'Overtime Reports', 'desc' => 'Rekap jam lembur karyawan dan status persetujuan.', 'perms' => ['leave.approve_l1', 'leave.review_hr', 'leave.approve_final', 'payroll.manage']],
-        'recruitment' => ['label' => 'Recruitment Reports', 'desc' => 'Pipeline kandidat, AI score, jadwal interview, dan status onboarding.', 'perms' => ['recruitment.assist', 'recruitment.manage', 'employees.manage']],
-        'payroll' => ['label' => 'Payroll Reports', 'desc' => 'Rekap periode penggajian, total gross, potongan, net & status kunci.', 'perms' => ['payroll.view', 'payroll.manage', 'payroll.approve_final']],
-        'tasks' => ['label' => 'Task Reports', 'desc' => 'Rekap tugas harian/operasional, prioritas, deadline, overdue & eskalasi.', 'perms' => ['dashboard.hr', 'dashboard.finance', 'workspace.manage_division', 'workspace.view_all', 'employees.manage']],
-        'projects' => ['label' => 'Project Reports', 'desc' => 'Ringkasan workspace proyek kolaboratif, PM, jumlah anggota & progres.', 'perms' => ['workspace.manage_division', 'workspace.view_all', 'employees.manage']],
-        'production' => ['label' => 'Production Reports', 'desc' => 'Rekap produksi pabrik: target vs actual, reject/defect, dan downtime.', 'perms' => ['factory.instructions', 'factory.checklist', 'dashboard.executive']],
-        'issues' => ['label' => 'Issue & K3 Reports', 'desc' => 'Rekap laporan kerusakan mesin, masalah produksi, insiden K3 & Near Miss.', 'perms' => ['factory.issues', 'factory.instructions', 'dashboard.executive']],
+        'employees' => ['label' => 'Employee Reports', 'desc' => 'Direktori karyawan aktif, kontrak, divisi & jabatan (dengan proteksi privasi gaji/bank).', 'perms' => ['employees.view', 'employees.create_edit', 'employees.manage'], 'module' => 'employees'],
+        'attendance' => ['label' => 'Attendance Reports', 'desc' => 'Rekap kehadiran, jam masuk/pulang, dan keterlambatan.', 'perms' => ['attendance.view_all', 'attendance.view_team', 'employees.manage'], 'module' => 'attendance'],
+        'leaves' => ['label' => 'Leave Reports', 'desc' => 'Rekap pengajuan cuti, durasi hari, dan status persetujuan.', 'perms' => ['leave.approve_l1', 'leave.review_hr', 'leave.approve_final', 'employees.manage'], 'module' => 'leave'],
+        'overtimes' => ['label' => 'Overtime Reports', 'desc' => 'Rekap jam lembur karyawan dan status persetujuan.', 'perms' => ['leave.approve_l1', 'leave.review_hr', 'leave.approve_final', 'payroll.manage'], 'module' => 'overtime'],
+        'recruitment' => ['label' => 'Recruitment Reports', 'desc' => 'Pipeline kandidat, AI score, jadwal interview, dan status onboarding.', 'perms' => ['recruitment.assist', 'recruitment.manage', 'employees.manage'], 'module' => 'recruitment'],
+        'payroll' => ['label' => 'Payroll Reports', 'desc' => 'Rekap periode penggajian, total gross, potongan, net & status kunci.', 'perms' => ['payroll.view', 'payroll.manage', 'payroll.approve_final'], 'module' => 'payroll'],
+        'tasks' => ['label' => 'Task Reports', 'desc' => 'Rekap tugas harian/operasional, prioritas, deadline, overdue & eskalasi.', 'perms' => ['dashboard.hr', 'dashboard.finance', 'workspace.manage_division', 'workspace.view_all', 'employees.manage'], 'module' => 'tasks'],
+        'projects' => ['label' => 'Project Reports', 'desc' => 'Ringkasan workspace proyek kolaboratif, PM, jumlah anggota & progres.', 'perms' => ['workspace.manage_division', 'workspace.view_all', 'employees.manage'], 'module' => 'projects'],
+        'production' => ['label' => 'Production Reports', 'desc' => 'Rekap produksi pabrik: target vs actual, reject/defect, dan downtime.', 'perms' => ['factory.instructions', 'factory.checklist', 'dashboard.executive'], 'module' => 'factory_operations'],
+        'issues' => ['label' => 'Issue & K3 Reports', 'desc' => 'Rekap laporan kerusakan mesin, masalah produksi, insiden K3 & Near Miss.', 'perms' => ['factory.issues', 'factory.instructions', 'dashboard.executive'], 'module' => 'factory_operations'],
     ];
 
     public function index(Request $request): View
     {
         $user = $request->user()->load(['tenant', 'companyRole', 'department']);
+        $tenant = $user->tenant;
         $tenantId = $user->tenant_id;
 
         $available = collect(self::REPORTS)
-            ->filter(fn (array $meta) => $user->roleSlug() === 'owner' || $user->hasAnyPermission($meta['perms']))
+            ->filter(fn (array $meta) => ($user->roleSlug() === 'owner' || $user->hasAnyPermission($meta['perms']))
+                && $tenant && EntitlementService::isModuleEnabled($tenant, $meta['module']))
             ->map(function (array $meta, string $key) use ($tenantId): array {
                 $count = match ($key) {
                     'employees' => User::where('tenant_id', $tenantId)->where('account_type', 'company')->count(),
@@ -71,6 +74,7 @@ class ReportingCenterController extends Controller
         abort_unless(isset(self::REPORTS[$type]), 404);
         $meta = self::REPORTS[$type];
         abort_unless($user->roleSlug() === 'owner' || $user->hasAnyPermission($meta['perms']), 403, 'Anda tidak memiliki izin untuk mengakses laporan ini.');
+        abort_unless($user->tenant && EntitlementService::isModuleEnabled($user->tenant, $meta['module']), 403, 'Modul laporan ini tidak aktif atau tidak termasuk dalam paket langganan perusahaan Anda.');
 
         $tenantId = $user->tenant_id;
         $lines = [];

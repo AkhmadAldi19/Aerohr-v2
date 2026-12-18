@@ -2,10 +2,13 @@
 
 namespace App\Providers;
 
+use App\Models\IntegrationConfig;
+use App\Models\PlatformSetting;
 use Carbon\Carbon;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\RateLimiter;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\URL;
 use Illuminate\Support\ServiceProvider;
 
@@ -21,12 +24,47 @@ class AppServiceProvider extends ServiceProvider
         Carbon::setLocale('id');
 
         RateLimiter::for('attendance-webhook', function (Request $request): Limit {
-            $rawKey = (string) $request->header('X-Aero-Integration-Key', '');
-            $bucket = $rawKey !== ''
-                ? 'key:'.hash('sha256', $rawKey)
-                : 'ip:'.($request->ip() ?? 'unknown');
+            $bounds = PlatformSetting::webhookRateBounds();
+            $rawKey = trim((string) $request->header('X-Aero-Integration-Key', ''));
 
-            return Limit::perMinute(60)->by($bucket);
+            if ($rawKey === '') {
+                return Limit::perMinute($bounds['default'])->by('ip:'.($request->ip() ?? 'unknown'));
+            }
+
+            $limit = $bounds['default'];
+            // Default to IP bucket so arbitrary random invalid API keys cannot bypass IP abuse protection
+            $bucket = 'ip:'.($request->ip() ?? 'unknown');
+
+            try {
+                if (Schema::hasTable('integration_configs')) {
+                    $expectedHmac = 'hmac:'.hash_hmac('sha256', $rawKey, (string) config('app.key'));
+                    $candidates = IntegrationConfig::query()
+                        ->where('provider', 'fingerprint_machine')
+                        ->where('is_enabled', true)
+                        ->get(['id', 'tenant_id', 'api_key', 'rate_limit_per_minute']);
+
+                    $matched = $candidates->first(function (IntegrationConfig $cfg) use ($rawKey, $expectedHmac): bool {
+                        $stored = (string) ($cfg->api_key ?? '');
+                        if ($stored === '') {
+                            return false;
+                        }
+
+                        return str_starts_with($stored, 'hmac:')
+                            ? hash_equals($stored, $expectedHmac)
+                            : hash_equals($stored, $rawKey);
+                    });
+
+                    if ($matched) {
+                        $configured = $matched->rate_limit_per_minute ?? $bounds['default'];
+                        $limit = min($bounds['max'], max($bounds['min'], (int) $configured));
+                        $bucket = 'tenant:'.$matched->tenant_id.':key:'.hash('sha256', $rawKey);
+                    }
+                }
+            } catch (\Throwable) {
+                $limit = $bounds['default'];
+            }
+
+            return Limit::perMinute($limit)->by($bucket);
         });
 
         if (request()->header('X-Forwarded-Proto') === 'https' || str_contains((string) request()->getHost(), 'lhr.life') || str_contains((string) request()->getHost(), 'trycloudflare.com')) {

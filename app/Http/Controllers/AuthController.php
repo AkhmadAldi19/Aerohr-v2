@@ -74,13 +74,27 @@ class AuthController extends Controller
             $slug = $baseSlug.'-'.(++$i);
         }
 
+        $defaultPlanId = null;
+        $defaultPlanSlug = 'basic';
+        $defaultQuota = 50;
+        if (\Illuminate\Support\Facades\Schema::hasTable('subscription_plans')) {
+            \App\Models\SubscriptionPlan::ensureDefaultTemplates();
+            $basicPlan = \App\Models\SubscriptionPlan::query()->where('code', 'basic')->where('is_active', true)->first();
+            if ($basicPlan) {
+                $defaultPlanId = $basicPlan->id;
+                $defaultPlanSlug = $basicPlan->code;
+                $defaultQuota = (int) $basicPlan->default_employee_quota;
+            }
+        }
+
         $tenant = Tenant::query()->create([
             'name' => $validated['company_name'],
             'slug' => $slug,
             'email' => $validated['email'],
             'industry_type' => $validated['industry_type'],
-            'plan_slug' => 'growth',
-            'max_employees' => 150,
+            'plan_slug' => $defaultPlanSlug,
+            'subscription_plan_id' => $defaultPlanId,
+            'max_employees' => $defaultQuota,
             'is_active' => true,
         ]);
 

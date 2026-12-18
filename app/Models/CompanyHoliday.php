@@ -9,7 +9,7 @@ class CompanyHoliday extends Model
 {
     use BelongsToTenant;
 
-    protected $fillable = ['tenant_id', 'name', 'holiday_date', 'is_national'];
+    protected $fillable = ['tenant_id', 'name', 'holiday_date', 'is_national', 'holiday_type', 'office_location_id'];
 
     protected function casts(): array
     {

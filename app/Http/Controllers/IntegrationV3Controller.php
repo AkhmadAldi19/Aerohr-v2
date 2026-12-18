@@ -8,13 +8,17 @@ use App\Models\CompanyHoliday;
 use App\Models\EmployeeCertification;
 use App\Models\EmployeeDocument;
 use App\Models\IntegrationConfig;
+use App\Models\PlatformSetting;
 use App\Models\User;
 use App\Services\ActivityNotificationService;
+use App\Services\EntitlementService;
 use App\Support\TenantContext;
+use Illuminate\Database\QueryException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\View\View;
@@ -35,11 +39,14 @@ class IntegrationV3Controller extends Controller
     public function store(Request $request): RedirectResponse
     {
         $user = $request->user();
+        $bounds = PlatformSetting::webhookRateBounds();
+
         $validated = $request->validate([
             'provider' => ['required', Rule::in(['fingerprint_machine', 'bank_transfer', 'email_smtp', 'calendar_ics', 'webhook_automation'])],
             'label' => ['required', 'string', 'max:120'],
             'endpoint_url' => ['nullable', 'string', 'max:255'],
             'is_enabled' => ['nullable', 'boolean'],
+            'rate_limit_per_minute' => ['nullable', 'integer', 'min:'.$bounds['min'], 'max:'.$bounds['max']],
         ]);
 
         $existing = IntegrationConfig::where('tenant_id', $user->tenant_id)->where('provider', $validated['provider'])->first();
@@ -58,10 +65,11 @@ class IntegrationV3Controller extends Controller
                 'endpoint_url' => $validated['endpoint_url'] ?? null,
                 'api_key' => $storedKey,
                 'is_enabled' => $request->boolean('is_enabled', true),
+                'rate_limit_per_minute' => $validated['rate_limit_per_minute'] ?? $existing?->rate_limit_per_minute ?? $bounds['default'],
             ]
         );
 
-        ActivityNotificationService::audit($user, 'integration.updated', $cfg->provider, 'Status: '.($cfg->is_enabled ? 'Aktif' : 'Nonaktif').($plainNewKey ? ' (API Key digenerate/rotasi)' : ''), 'IntegrationConfig', $cfg->id);
+        ActivityNotificationService::audit($user, 'integration.updated', $cfg->provider, 'Status: '.($cfg->is_enabled ? 'Aktif' : 'Nonaktif')." | RateLimit: {$cfg->rate_limit_per_minute}/min".($plainNewKey ? ' (API Key digenerate/rotasi)' : ''), 'IntegrationConfig', $cfg->id);
 
         $redirect = back()->with('success', "Integrasi \"{$cfg->label}\" berhasil disimpan.");
         if ($plainNewKey) {
@@ -197,6 +205,10 @@ class IntegrationV3Controller extends Controller
             return response()->json(['ok' => false, 'message' => 'Tenant perusahaan sedang nonaktif.'], 403);
         }
 
+        if (! EntitlementService::isModuleEnabled($config->tenant, 'attendance_integration')) {
+            return response()->json(['ok' => false, 'message' => 'Modul integrasi mesin absensi tidak aktif atau tidak termasuk dalam paket langganan perusahaan.'], 403);
+        }
+
         $validated = $request->validate([
             'employee_code' => ['required', 'string', 'max:40'],
             'attendance_date' => ['required', 'date'],
@@ -214,16 +226,42 @@ class IntegrationV3Controller extends Controller
                 return response()->json(['ok' => false, 'message' => 'Kode karyawan tidak ditemukan pada tenant ini.'], 404);
             }
 
-            $log = AttendanceLog::query()->updateOrCreate(
-                ['user_id' => $emp->id, 'attendance_date' => $validated['attendance_date']],
-                [
-                    'tenant_id' => $config->tenant_id,
-                    'work_shift_id' => $emp->work_shift_id,
-                    'clock_in_at' => $validated['attendance_date'].' '.$validated['clock_in'].':00',
-                    'status' => $validated['status'] ?? 'Hadir',
-                    'mood' => 'mesin',
-                ]
-            );
+            $attrs = [
+                'tenant_id' => $config->tenant_id,
+                'user_id' => $emp->id,
+                'attendance_date' => $validated['attendance_date'],
+                'work_shift_id' => $emp->work_shift_id,
+                'clock_in_at' => $validated['attendance_date'].' '.$validated['clock_in'].':00',
+                'status' => $validated['status'] ?? 'Hadir',
+                'mood' => 'mesin',
+            ];
+
+            $upsert = function () use ($config, $emp, $validated, $attrs): AttendanceLog {
+                $existing = AttendanceLog::query()
+                    ->where('tenant_id', $config->tenant_id)
+                    ->where('user_id', $emp->id)
+                    ->whereDate('attendance_date', $validated['attendance_date'])
+                    ->first();
+
+                if ($existing) {
+                    $existing->update($attrs);
+
+                    return $existing;
+                }
+
+                return AttendanceLog::query()->create($attrs);
+            };
+
+            try {
+                $log = DB::transaction($upsert);
+            } catch (QueryException $e) {
+                // Concurrency-safe retry when two identical webhook pushes race on UNIQUE(user_id, attendance_date)
+                if ((string) $e->getCode() === '23000' || str_contains($e->getMessage(), 'UNIQUE constraint')) {
+                    $log = DB::transaction($upsert);
+                } else {
+                    throw $e;
+                }
+            }
 
             $config->update(['last_synced_at' => now()]);
             ActivityNotificationService::audit($emp, 'integration.attendance_pushed', $emp->employee_code, "Sinkron mesin absensi: {$validated['attendance_date']} {$validated['clock_in']}", 'AttendanceLog', $log->id);

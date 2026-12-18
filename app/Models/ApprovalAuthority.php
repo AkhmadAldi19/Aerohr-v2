@@ -11,7 +11,9 @@ class ApprovalAuthority extends Model
 
     protected $fillable = [
         'tenant_id', 'workflow_type', 'stage_order', 'stage_name',
-        'approver_role_slug', 'min_amount', 'max_amount', 'is_active',
+        'approver_type', 'approver_role_slug', 'approver_user_id',
+        'department_id', 'min_amount', 'max_amount', 'allow_self_approval',
+        'workflow_version', 'is_active',
     ];
 
     protected function casts(): array
@@ -20,6 +22,8 @@ class ApprovalAuthority extends Model
             'stage_order' => 'integer',
             'min_amount' => 'integer',
             'max_amount' => 'integer',
+            'allow_self_approval' => 'boolean',
+            'workflow_version' => 'integer',
             'is_active' => 'boolean',
         ];
     }

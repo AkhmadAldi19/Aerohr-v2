@@ -247,13 +247,49 @@ class AppPortalController extends Controller
         $user = $request->user();
         $tenant = $user->tenant;
         $validated = $request->validate([
-            'workflow_type' => ['required', Rule::in(['leave', 'overtime', 'claim', 'payroll', 'offboarding'])],
+            'workflow_type' => ['required', Rule::in(['leave', 'overtime', 'claim', 'attendance_correction', 'resignation', 'payroll', 'offboarding', 'work_request'])],
             'stage_order' => ['required', 'integer', 'min:1', 'max:5'],
             'stage_name' => ['required', 'string', 'max:80'],
-            'approver_role_slug' => ['required', 'string', 'max:60'],
+            'approver_type' => ['nullable', Rule::in(['role', 'direct_manager', 'department_head', 'specific_user'])],
+            'approver_role_slug' => ['required_if:approver_type,role', 'nullable', 'string', 'max:60'],
+            'approver_user_id' => ['nullable', 'integer'],
+            'department_id' => ['nullable', 'integer'],
             'min_amount' => ['nullable', 'integer', 'min:0'],
             'max_amount' => ['nullable', 'integer', 'min:0'],
+            'allow_self_approval' => ['nullable', 'boolean'],
+            'is_active' => ['nullable', 'boolean'],
         ]);
+
+        $approverType = $validated['approver_type'] ?? 'role';
+
+        if (! empty($validated['approver_user_id'])) {
+            $approverOk = User::query()
+                ->where('tenant_id', $tenant->id)
+                ->where('id', $validated['approver_user_id'])
+                ->where('is_active', true)
+                ->exists();
+            if (! $approverOk) {
+                return back()->withErrors(['approver_user_id' => 'Approver tidak valid atau tidak berada dalam tenant ini.']);
+            }
+        }
+        if (! empty($validated['department_id'])) {
+            $deptOk = Department::query()
+                ->where('tenant_id', $tenant->id)
+                ->where('id', $validated['department_id'])
+                ->exists();
+            if (! $deptOk) {
+                return back()->withErrors(['department_id' => 'Departemen tidak valid untuk tenant ini.']);
+            }
+        }
+        if (isset($validated['min_amount'], $validated['max_amount']) && $validated['max_amount'] < $validated['min_amount']) {
+            return back()->withErrors(['max_amount' => 'Batas nominal maksimum tidak boleh lebih kecil dari minimum.']);
+        }
+
+        $existing = ApprovalAuthority::query()
+            ->where('tenant_id', $tenant->id)
+            ->where('workflow_type', $validated['workflow_type'])
+            ->where('stage_order', $validated['stage_order'])
+            ->first();
 
         $auth = ApprovalAuthority::query()->updateOrCreate(
             [
@@ -263,14 +299,19 @@ class AppPortalController extends Controller
             ],
             [
                 'stage_name' => $validated['stage_name'],
-                'approver_role_slug' => $validated['approver_role_slug'],
+                'approver_type' => $approverType,
+                'approver_role_slug' => $validated['approver_role_slug'] ?? 'hr_manager',
+                'approver_user_id' => $approverType === 'specific_user' ? ($validated['approver_user_id'] ?? null) : null,
+                'department_id' => $validated['department_id'] ?? null,
                 'min_amount' => $validated['min_amount'] ?? null,
                 'max_amount' => $validated['max_amount'] ?? null,
-                'is_active' => true,
+                'allow_self_approval' => false, // Enforce segregation of duties
+                'workflow_version' => ((int) ($existing?->workflow_version ?? 0)) + 1,
+                'is_active' => $request->has('is_active') ? $request->boolean('is_active') : true,
             ]
         );
 
-        ActivityNotificationService::audit($user, 'approval_authority.updated', "{$auth->workflow_type} Stage {$auth->stage_order}", "{$auth->stage_name} -> {$auth->approver_role_slug}", 'ApprovalAuthority', $auth->id);
+        ActivityNotificationService::audit($user, 'approval_authority.updated', "{$auth->workflow_type} Stage {$auth->stage_order} (v{$auth->workflow_version})", "{$auth->stage_name} -> {$auth->approver_type}:{$auth->approver_role_slug}", 'ApprovalAuthority', $auth->id);
 
         return back()->with('success', "Kewenangan approval {$auth->workflow_type} tahap {$auth->stage_order} berhasil disimpan.");
     }
@@ -359,6 +400,8 @@ class AppPortalController extends Controller
             'max_employees' => $maxMap[$validated['plan_slug']],
             'is_active' => (bool) $validated['is_active'],
         ]);
+
+        \App\Services\EntitlementService::clearCache($tenant->id);
 
         return back()->with('success', "Pengaturan tenant {$tenant->name} berhasil diperbarui.");
     }

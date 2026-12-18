@@ -12,30 +12,109 @@
     {{-- Left: Company Profile & Multi-Location GPS Geofence --}}
     <div class="lg:col-span-7 space-y-5">
         <div class="aero-card p-6 space-y-4 text-xs">
-            <h2 class="text-base font-bold text-[#0B132B] dark:text-white">Identitas Perusahaan</h2>
-            <form method="POST" action="{{ route('app.settings.company') }}" class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+            <div class="flex items-center justify-between gap-3">
+                <h2 class="text-base font-bold text-[#0B132B] dark:text-white">Identitas &amp; Branding Perusahaan</h2>
+                @if ($tenant->logo_path)
+                    <img src="{{ route('app.settings.logo') }}" alt="Logo {{ $tenant->display_name ?? $tenant->name }}" class="h-10 w-auto rounded-lg border border-slate-200 dark:border-slate-700 object-contain bg-white p-1">
+                @endif
+            </div>
+            <form method="POST" action="{{ route('app.settings.company') }}" enctype="multipart/form-data" class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                 @csrf @method('PATCH')
                 <div class="sm:col-span-2">
                     <label class="font-semibold text-[#475569] dark:text-slate-300">Nama Perusahaan</label>
                     <input type="text" name="name" value="{{ $tenant->name }}" required class="aero-input w-full px-3.5 py-2.5 mt-1">
                 </div>
                 <div>
+                    <label class="font-semibold text-[#475569] dark:text-slate-300">Nama Badan Hukum (Legal Name)</label>
+                    <input type="text" name="legal_name" value="{{ $tenant->legal_name }}" placeholder="PT ..." class="aero-input w-full px-3.5 py-2 mt-1">
+                </div>
+                <div>
+                    <label class="font-semibold text-[#475569] dark:text-slate-300">Nama Tampilan / Brand</label>
+                    <input type="text" name="display_name" value="{{ $tenant->display_name }}" placeholder="{{ $tenant->name }}" class="aero-input w-full px-3.5 py-2 mt-1">
+                </div>
+                <div>
                     <label class="font-semibold text-[#475569] dark:text-slate-300">Email Resmi</label>
-                    <input type="email" name="email" value="{{ $tenant->email }}" required class="aero-input w-full px-3.5 py-2.5 mt-1">
+                    <input type="email" name="email" value="{{ $tenant->email }}" required class="aero-input w-full px-3.5 py-2 mt-1">
                 </div>
                 <div>
                     <label class="font-semibold text-[#475569] dark:text-slate-300">Jenis Operasional</label>
-                    <select name="industry_type" class="aero-input w-full px-3.5 py-2.5 mt-1 font-semibold">
+                    <select name="industry_type" class="aero-input w-full px-3.5 py-2 mt-1 font-semibold">
                         <option value="office" @selected($tenant->industry_type === 'office')>Perkantoran / Agensi</option>
                         <option value="factory" @selected($tenant->industry_type === 'factory')>Pabrik / Manufaktur</option>
                         <option value="retail" @selected($tenant->industry_type === 'retail')>Retail / Multi-Cabang</option>
                     </select>
                 </div>
+                <div>
+                    <label class="font-semibold text-[#475569] dark:text-slate-300">Zona Waktu (Timezone)</label>
+                    <select name="timezone" class="aero-input w-full px-3.5 py-2 mt-1">
+                        @foreach (['Asia/Jakarta', 'Asia/Makassar', 'Asia/Jayapura', 'Asia/Singapore', 'UTC'] as $tz)
+                            <option value="{{ $tz }}" @selected(($tenant->timezone ?? 'Asia/Jakarta') === $tz)>{{ $tz }}</option>
+                        @endforeach
+                    </select>
+                </div>
+                <div>
+                    <label class="font-semibold text-[#475569] dark:text-slate-300">Mata Uang &amp; Bahasa Default</label>
+                    <div class="grid grid-cols-2 gap-2 mt-1">
+                        <select name="currency" class="aero-input px-2.5 py-2">
+                            @foreach (['IDR', 'USD', 'SGD', 'MYR'] as $cur)
+                                <option value="{{ $cur }}" @selected(($tenant->currency ?? 'IDR') === $cur)>{{ $cur }}</option>
+                            @endforeach
+                        </select>
+                        <select name="default_locale" class="aero-input px-2.5 py-2">
+                            <option value="id" @selected(($tenant->default_locale ?? 'id') === 'id')>Indonesia</option>
+                            <option value="en" @selected(($tenant->default_locale ?? 'id') === 'en')>English</option>
+                        </select>
+                    </div>
+                </div>
+                <div>
+                    <label class="font-semibold text-[#475569] dark:text-slate-300">Warna Brand Utama / Aksen</label>
+                    <div class="grid grid-cols-2 gap-2 mt-1">
+                        <input type="text" name="brand_primary_color" value="{{ $tenant->brand_primary_color ?? '#0066FF' }}" placeholder="#0066FF" class="aero-input px-2.5 py-2">
+                        <input type="text" name="brand_accent_color" value="{{ $tenant->brand_accent_color ?? '#FFA000' }}" placeholder="#FFA000" class="aero-input px-2.5 py-2">
+                    </div>
+                </div>
+                <div>
+                    <label class="font-semibold text-[#475569] dark:text-slate-300">Logo Perusahaan (PNG/JPG/WEBP, maks 2MB)</label>
+                    <input type="file" name="logo" accept=".png,.jpg,.jpeg,.webp" class="aero-input w-full px-3 py-1.5 mt-1">
+                </div>
                 <div class="sm:col-span-2 flex justify-end">
-                    <button type="submit" class="px-5 py-2.5 rounded-xl bg-[#0066FF] hover:bg-[#0052CC] text-white font-semibold cursor-pointer">Simpan Profil</button>
+                    <button type="submit" class="px-5 py-2.5 rounded-xl bg-[#0066FF] hover:bg-[#0052CC] text-white font-semibold cursor-pointer">Simpan Profil &amp; Branding</button>
                 </div>
             </form>
         </div>
+
+        @if (isset($allModules))
+        <div class="aero-card p-6 space-y-4 text-xs">
+            <div class="flex items-center justify-between gap-2">
+                <div>
+                    <h2 class="text-base font-bold text-[#0B132B] dark:text-white">Aktivasi Modul Perusahaan</h2>
+                    <p class="text-[#475569] dark:text-slate-400 mt-0.5">Paket: <span class="font-semibold">{{ $tenant->subscriptionPlan?->name ?? 'Legacy Full Access' }}</span> @if(isset($quotaSummary)) • Kuota: {{ $quotaSummary['active_billable'] }}/{{ $quotaSummary['quota_limit'] }} karyawan aktif @endif</p>
+                </div>
+            </div>
+            <form method="POST" action="{{ route('app.settings.modules') }}" class="space-y-3">
+                @csrf @method('PATCH')
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-64 overflow-y-auto pr-1">
+                    @foreach ($allModules as $mKey => $mMeta)
+                        @php $isEntitled = in_array($mKey, $entitledModules ?? [], true); @endphp
+                        <label class="flex items-center justify-between gap-2 p-2.5 rounded-xl border border-slate-200/70 dark:border-slate-800 {{ $isEntitled ? 'bg-[#F8FAFC] dark:bg-[#111C3A]' : 'opacity-50 bg-slate-100 dark:bg-slate-900' }}">
+                            <span class="flex items-center gap-2">
+                                <input type="checkbox" name="modules[]" value="{{ $mKey }}" @checked(in_array($mKey, $effectiveModules ?? [], true)) @disabled(! $isEntitled || ($mMeta['core'] ?? false))>
+                                <span class="font-medium text-[#0B132B] dark:text-slate-200">{{ $mMeta['label'] }}</span>
+                            </span>
+                            @if (! $isEntitled)
+                                <span class="text-[10px] px-1.5 py-0.5 rounded bg-amber-100 text-amber-700 dark:bg-amber-900/40 dark:text-amber-300">Upgrade</span>
+                            @elseif ($mMeta['core'] ?? false)
+                                <span class="text-[10px] px-1.5 py-0.5 rounded bg-blue-100 text-blue-700 dark:bg-blue-900/40 dark:text-blue-300">Core</span>
+                            @endif
+                        </label>
+                    @endforeach
+                </div>
+                <div class="flex justify-end">
+                    <button type="submit" class="px-4 py-2 rounded-xl bg-[#0B132B] dark:bg-[#0066FF] text-white font-semibold cursor-pointer">Simpan Modul Aktif</button>
+                </div>
+            </form>
+        </div>
+        @endif
 
         <div class="aero-card p-6 space-y-4 text-xs">
             <div>

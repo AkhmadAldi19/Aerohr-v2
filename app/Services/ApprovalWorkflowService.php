@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\ApprovalAuthority;
+use App\Models\Department;
 use App\Models\User;
 use Illuminate\Support\Collection;
 
@@ -14,12 +15,15 @@ class ApprovalWorkflowService
         'claim' => 'Klaim & Reimbursement',
         'attendance_correction' => 'Koreksi Absensi',
         'resignation' => 'Pengunduran Diri / Offboarding',
+        'offboarding' => 'Offboarding Karyawan',
         'payroll' => 'Finalisasi Payroll',
         'work_request' => 'Work Request Lintas Divisi',
     ];
 
     /**
      * Resolve authorized approvers dynamically from organization hierarchy and ApprovalAuthority matrix.
+     * Supports role, direct_manager, department_head, and specific_user approver types,
+     * with strict tenant isolation and self-approval prevention.
      *
      * @return Collection<int, User>
      */
@@ -35,6 +39,12 @@ class ApprovalWorkflowService
             ->where('workflow_type', $workflowType)
             ->where('stage_order', $stageOrder)
             ->where('is_active', true)
+            ->where(function ($q) use ($requester): void {
+                $q->whereNull('department_id');
+                if ($requester?->department_id) {
+                    $q->orWhere('department_id', $requester->department_id);
+                }
+            })
             ->where(function ($q) use ($amount): void {
                 $q->whereNull('min_amount')->orWhere('min_amount', '<=', $amount);
             })
@@ -44,8 +54,9 @@ class ApprovalWorkflowService
             ->get();
 
         $resolved = collect();
+        $allowSelfApproval = $authorities->contains(fn (ApprovalAuthority $a) => (bool) ($a->allow_self_approval ?? false));
 
-        // Organizational L1 direct manager first when stage 1 & requester has a direct manager
+        // Organizational L1 direct manager first when stage 1 & requester has an active direct manager in same tenant
         if ($stageOrder === 1 && $requester && $requester->manager_id) {
             $directManager = User::query()
                 ->where('tenant_id', $tenantId)
@@ -58,22 +69,71 @@ class ApprovalWorkflowService
         }
 
         if ($authorities->isNotEmpty()) {
-            $roleSlugs = $authorities->pluck('approver_role_slug')->filter()->unique()->values()->all();
-            $roleUsers = User::query()
-                ->with('companyRole')
-                ->where('tenant_id', $tenantId)
-                ->where('account_type', 'company')
-                ->where('is_active', true)
-                ->get()
-                ->filter(fn (User $u) => in_array($u->roleSlug(), $roleSlugs, true));
+            foreach ($authorities as $authority) {
+                $type = $authority->approver_type ?? 'role';
 
-            $resolved = $resolved->merge($roleUsers);
-        } elseif ($resolved->isEmpty()) {
-            // Fallback to role-based permission holders (never hardcoded to a single user ID)
+                if ($type === 'specific_user' && $authority->approver_user_id) {
+                    $specific = User::query()
+                        ->where('tenant_id', $tenantId)
+                        ->where('id', $authority->approver_user_id)
+                        ->where('is_active', true)
+                        ->first();
+                    if ($specific) {
+                        $resolved->push($specific);
+                    }
+                    continue;
+                }
+
+                if ($type === 'department_head' && $requester?->department_id) {
+                    $deptManagerId = Department::query()
+                        ->where('tenant_id', $tenantId)
+                        ->where('id', $requester->department_id)
+                        ->value('manager_id');
+                    if ($deptManagerId) {
+                        $deptHead = User::query()
+                            ->where('tenant_id', $tenantId)
+                            ->where('id', $deptManagerId)
+                            ->where('is_active', true)
+                            ->first();
+                        if ($deptHead) {
+                            $resolved->push($deptHead);
+                        }
+                    }
+                    continue;
+                }
+
+                if ($type === 'direct_manager' && $requester?->manager_id) {
+                    $mgr = User::query()
+                        ->where('tenant_id', $tenantId)
+                        ->where('id', $requester->manager_id)
+                        ->where('is_active', true)
+                        ->first();
+                    if ($mgr) {
+                        $resolved->push($mgr);
+                    }
+                    continue;
+                }
+
+                if ($authority->approver_role_slug) {
+                    $roleUsers = User::query()
+                        ->with('companyRole')
+                        ->where('tenant_id', $tenantId)
+                        ->where('account_type', 'company')
+                        ->where('is_active', true)
+                        ->get()
+                        ->filter(fn (User $u) => $u->roleSlug() === $authority->approver_role_slug);
+
+                    $resolved = $resolved->merge($roleUsers);
+                }
+            }
+        }
+
+        // Safe fallback when no active approver was resolved (e.g. inactive manager or unconfigured workflow)
+        if ($resolved->isEmpty()) {
             $fallbackRoles = match ($workflowType) {
                 'payroll' => ['owner'],
                 'claim' => $stageOrder === 1 ? ['office_manager', 'factory_supervisor'] : ['finance_payroll', 'owner'],
-                'resignation', 'attendance_correction' => ['hr_manager', 'owner'],
+                'resignation', 'offboarding', 'attendance_correction' => ['hr_manager', 'owner'],
                 'work_request' => ['office_manager', 'hr_manager', 'owner'],
                 default => ['hr_manager', 'owner'],
             };
@@ -89,7 +149,14 @@ class ApprovalWorkflowService
             $resolved = $resolved->merge($fallbackUsers);
         }
 
-        return $resolved->unique('id')->values();
+        $unique = $resolved->unique('id')->values();
+
+        // Prevent unauthorized self-approval unless explicitly allowed by policy
+        if ($requester && ! $allowSelfApproval) {
+            $unique = $unique->reject(fn (User $u) => $u->id === $requester->id)->values();
+        }
+
+        return $unique;
     }
 
     public static function canApprove(
@@ -100,6 +167,12 @@ class ApprovalWorkflowService
         int $amount = 0
     ): bool {
         if (! $actor->tenant_id || ! $actor->is_active) {
+            return false;
+        }
+        if ($requester && $requester->tenant_id !== $actor->tenant_id) {
+            return false;
+        }
+        if ($requester && $actor->id === $requester->id) {
             return false;
         }
         if ($actor->roleSlug() === 'owner') {

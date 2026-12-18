@@ -69,12 +69,22 @@ class PayrollV2Controller extends Controller
             'tax_threshold' => ['required', 'integer', 'min:0'],
             'late_penalty_per_day' => ['required', 'integer', 'min:0'],
             'unpaid_leave_deduction_per_day' => ['required', 'integer', 'min:0'],
+            'cutoff_day' => ['nullable', 'integer', 'min:1', 'max:31'],
+            'payment_day' => ['nullable', 'integer', 'min:1', 'max:31'],
+            'proration_mode' => ['nullable', Rule::in(['calendar_days', 'working_days', 'none'])],
+            'rounding_unit' => ['nullable', Rule::in([1, 100, 500, 1000])],
+            'effective_date' => ['nullable', 'date'],
+            'payslip_footer_note' => ['nullable', 'string', 'max:255'],
             'formula_notes' => ['nullable', 'string', 'max:1000'],
         ]);
 
         $config = PayrollConfig::forTenant($tenant->id);
         $config->update([
             ...$validated,
+            'cutoff_day' => (int) ($validated['cutoff_day'] ?? $config->cutoff_day ?? 25),
+            'payment_day' => (int) ($validated['payment_day'] ?? $config->payment_day ?? 28),
+            'proration_mode' => $validated['proration_mode'] ?? $config->proration_mode ?? 'calendar_days',
+            'rounding_unit' => (int) ($validated['rounding_unit'] ?? $config->rounding_unit ?? 100),
             'updated_by' => $user->id,
         ]);
 
@@ -82,7 +92,7 @@ class PayrollV2Controller extends Controller
             $user,
             'payroll.config_updated',
             'Konfigurasi Formula Payroll',
-            "Tunjangan {$validated['allowance_rate_percent']}% | Lembur 1/{$validated['overtime_divisor_hours']}x{$validated['overtime_multiplier']} | BPJS {$validated['bpjs_rate_percent']}% | Pajak {$validated['tax_rate_percent']}%",
+            "Tunjangan {$validated['allowance_rate_percent']}% | Lembur 1/{$validated['overtime_divisor_hours']}x{$validated['overtime_multiplier']} | BPJS {$validated['bpjs_rate_percent']}% | Pajak {$validated['tax_rate_percent']}% | Cutoff Tgl {$config->cutoff_day}",
             'PayrollConfig',
             $config->id
         );
@@ -171,7 +181,9 @@ class PayrollV2Controller extends Controller
             $bpjs = (int) round($base * ($config->bpjs_rate_percent / 100));
             $tax = $base > $config->tax_threshold ? (int) round(($base - $config->tax_threshold) * ($config->tax_rate_percent / 100)) : 0;
             $deductions = $bpjs + $tax + $latePenalty;
-            $net = max(0, $gross - $deductions);
+            $rawNet = max(0, $gross - $deductions);
+            $roundingUnit = max(1, (int) ($config->rounding_unit ?? 1));
+            $net = $roundingUnit > 1 ? (int) (round($rawNet / $roundingUnit) * $roundingUnit) : $rawNet;
 
             PayrollItem::query()->updateOrCreate(
                 ['payroll_run_id' => $run->id, 'user_id' => $emp->id],

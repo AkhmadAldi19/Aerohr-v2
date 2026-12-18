@@ -143,23 +143,35 @@ class HrisSuiteV3Controller extends Controller
 
         $validated = $request->validate([
             'name' => ['required', 'string', 'max:100'],
+            'category' => ['nullable', Rule::in(['annual', 'sick', 'maternity', 'unpaid', 'special', 'other'])],
             'annual_quota' => ['required', 'integer', 'min:0', 'max:180'],
             'accrual_type' => ['required', Rule::in(['Tahunan', 'Bulanan'])],
+            'is_paid' => ['nullable', 'boolean'],
+            'carry_forward_limit' => ['nullable', 'integer', 'min:0', 'max:60'],
+            'expiry_months' => ['nullable', 'integer', 'min:1', 'max:36'],
+            'eligibility_months' => ['nullable', 'integer', 'min:0', 'max:60'],
             'requires_attachment' => ['nullable', 'boolean'],
             'approval_flow' => ['required', 'string', 'max:60'],
+            'effective_date' => ['nullable', 'date'],
         ]);
 
         $policy = LeavePolicy::query()->create([
             'tenant_id' => $user->tenant_id,
             'name' => $validated['name'],
+            'category' => $validated['category'] ?? 'annual',
             'annual_quota' => $validated['annual_quota'],
             'accrual_type' => $validated['accrual_type'],
+            'is_paid' => $request->has('is_paid') ? $request->boolean('is_paid') : true,
+            'carry_forward_limit' => (int) ($validated['carry_forward_limit'] ?? 0),
+            'expiry_months' => $validated['expiry_months'] ?? null,
+            'eligibility_months' => (int) ($validated['eligibility_months'] ?? 0),
             'requires_attachment' => $request->boolean('requires_attachment'),
             'approval_flow' => $validated['approval_flow'],
+            'effective_date' => $validated['effective_date'] ?? null,
             'is_active' => true,
         ]);
 
-        ActivityNotificationService::audit($user, 'leave_policy.created', $policy->name, "Kuota {$policy->annual_quota} hari ({$policy->accrual_type})", 'LeavePolicy', $policy->id);
+        ActivityNotificationService::audit($user, 'leave_policy.created', $policy->name, "Kategori {$policy->category} | Kuota {$policy->annual_quota} hari ({$policy->accrual_type})", 'LeavePolicy', $policy->id);
 
         return redirect()->route('hris.suite', ['tab' => 'leave-policies'])->with('success', "Kebijakan cuti \"{$policy->name}\" disimpan.");
     }
@@ -173,14 +185,30 @@ class HrisSuiteV3Controller extends Controller
             'name' => ['required', 'string', 'max:120'],
             'holiday_date' => ['required', 'date'],
             'is_national' => ['nullable', 'boolean'],
+            'holiday_type' => ['nullable', Rule::in(['national', 'company', 'collective_leave'])],
+            'office_location_id' => ['nullable', 'integer'],
         ]);
 
-        CompanyHoliday::query()->create([
+        if (! empty($validated['office_location_id'])) {
+            $locOk = \App\Models\OfficeLocation::query()
+                ->where('tenant_id', $user->tenant_id)
+                ->where('id', $validated['office_location_id'])
+                ->exists();
+            if (! $locOk) {
+                return back()->withErrors(['office_location_id' => 'Lokasi hari libur tidak valid untuk tenant ini.']);
+            }
+        }
+
+        $holiday = CompanyHoliday::query()->create([
             'tenant_id' => $user->tenant_id,
             'name' => $validated['name'],
             'holiday_date' => $validated['holiday_date'],
             'is_national' => $request->boolean('is_national', true),
+            'holiday_type' => $validated['holiday_type'] ?? ($request->boolean('is_national', true) ? 'national' : 'company'),
+            'office_location_id' => $validated['office_location_id'] ?? null,
         ]);
+
+        ActivityNotificationService::audit($user, 'holiday.created', $holiday->name, "Tanggal {$validated['holiday_date']} ({$holiday->holiday_type})", 'CompanyHoliday', $holiday->id);
 
         return redirect()->route('hris.suite', ['tab' => 'leave-policies'])->with('success', "Hari libur \"{$validated['name']}\" ditambahkan.");
     }

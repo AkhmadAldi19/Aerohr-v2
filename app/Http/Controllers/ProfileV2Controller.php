@@ -7,6 +7,7 @@ use App\Models\CompanyAsset;
 use App\Models\JobOpening;
 use App\Models\ProjectTask;
 use App\Models\User;
+use App\Services\EntitlementService;
 use App\Support\AccessScope;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -82,27 +83,44 @@ class ProfileV2Controller extends Controller
         } elseif ($user->isApplicant()) {
             $menus[] = ['title' => 'Portal Karir & Lamaran', 'sub' => 'Cari lowongan & pantau status', 'url' => route('applicant.dashboard'), 'type' => 'Menu'];
         } else {
-            $menus[] = ['title' => 'Beranda & Absensi ESS', 'sub' => 'Clock-in GPS & selfie harian', 'url' => route('ess.dashboard'), 'type' => 'Menu'];
-            $menus[] = ['title' => 'Slip Gaji PDF', 'sub' => 'Lihat & cetak slip gaji resmi', 'url' => route('ess.payslips.index'), 'type' => 'Menu'];
-            $menus[] = ['title' => 'Evaluasi Kinerja Saya', 'sub' => 'Skor KPI & feedback atasan', 'url' => route('ess.performance.index'), 'type' => 'Menu'];
-            $menus[] = ['title' => 'Hub Komunikasi & Laporan', 'sub' => 'Pengumuman, chat divisi & laporan', 'url' => route('hub.index'), 'type' => 'Menu'];
+            $tenant = $user->tenant;
+            $hasMod = fn (string $m): bool => $tenant ? EntitlementService::isModuleEnabled($tenant, $m) : false;
+
+            if ($hasMod('ess')) {
+                $menus[] = ['title' => 'Beranda & Absensi ESS', 'sub' => 'Clock-in GPS & selfie harian', 'url' => route('ess.dashboard'), 'type' => 'Menu'];
+            }
+            if ($hasMod('ess') && $hasMod('payroll')) {
+                $menus[] = ['title' => 'Slip Gaji PDF', 'sub' => 'Lihat & cetak slip gaji resmi', 'url' => route('ess.payslips.index'), 'type' => 'Menu'];
+            }
+            if ($hasMod('ess') && $hasMod('performance')) {
+                $menus[] = ['title' => 'Evaluasi Kinerja Saya', 'sub' => 'Skor KPI & feedback atasan', 'url' => route('ess.performance.index'), 'type' => 'Menu'];
+            }
+            if ($hasMod('division_reporting')) {
+                $menus[] = ['title' => 'Hub Komunikasi & Laporan', 'sub' => 'Pengumuman, chat divisi & laporan', 'url' => route('hub.index'), 'type' => 'Menu'];
+            }
             $menus[] = ['title' => 'Employee Feedback & Pulse', 'sub' => 'Survei mood & saran karyawan', 'url' => route('feedback.index'), 'type' => 'Menu'];
 
             if ($user->isFactoryRole()) {
-                $menus[] = ['title' => 'Instruksi Kerja Shift', 'sub' => 'SOP & target produksi pabrik', 'url' => route('factory.instructions'), 'type' => 'Menu'];
-                $menus[] = ['title' => 'Checklist Produksi', 'sub' => 'Input output, K3 & kendala', 'url' => route('factory.checklist'), 'type' => 'Menu'];
-                $menus[] = ['title' => 'Laporan K3 & Near Miss', 'sub' => 'Keselamatan kerja pabrik', 'url' => route('factory.safety'), 'type' => 'Menu'];
-                $menus[] = ['title' => 'Serah Terima Shift', 'sub' => 'Handover shift terstruktur', 'url' => route('factory.handover'), 'type' => 'Menu'];
+                if ($hasMod('factory_operations')) {
+                    $menus[] = ['title' => 'Instruksi Kerja Shift', 'sub' => 'SOP & target produksi pabrik', 'url' => route('factory.instructions'), 'type' => 'Menu'];
+                    $menus[] = ['title' => 'Checklist Produksi', 'sub' => 'Input output, K3 & kendala', 'url' => route('factory.checklist'), 'type' => 'Menu'];
+                    $menus[] = ['title' => 'Laporan K3 & Near Miss', 'sub' => 'Keselamatan kerja pabrik', 'url' => route('factory.safety'), 'type' => 'Menu'];
+                    $menus[] = ['title' => 'Serah Terima Shift', 'sub' => 'Handover shift terstruktur', 'url' => route('factory.handover'), 'type' => 'Menu'];
+                }
             } else {
-                $menus[] = ['title' => 'My Tasks / Team Tasks', 'sub' => 'Tugas harian & berulang', 'url' => route('tasks.index'), 'type' => 'Menu'];
-                $menus[] = ['title' => 'Work Requests Lintas Divisi', 'sub' => 'Tiket permintaan antar divisi', 'url' => route('work-requests.index'), 'type' => 'Menu'];
+                if ($hasMod('tasks')) {
+                    $menus[] = ['title' => 'My Tasks / Team Tasks', 'sub' => 'Tugas harian & berulang', 'url' => route('tasks.index'), 'type' => 'Menu'];
+                }
+                if ($hasMod('work_requests')) {
+                    $menus[] = ['title' => 'Work Requests Lintas Divisi', 'sub' => 'Tiket permintaan antar divisi', 'url' => route('work-requests.index'), 'type' => 'Menu'];
+                }
             }
 
             if ($user->hasAnyPermission(['dashboard.hr', 'employees.create_edit', 'employees.manage'])) {
                 $menus[] = ['title' => 'HR Workspace', 'sub' => 'Tugas operasional HR & review', 'url' => route('hr.workspace'), 'type' => 'Menu'];
                 $menus[] = ['title' => 'HRIS Suite (Org Chart & Dokumen)', 'sub' => 'Struktur organisasi, kontrak & sertifikasi', 'url' => route('hris.suite'), 'type' => 'Menu'];
             }
-            if ($user->hasPermission('settings.manage')) {
+            if ($user->hasPermission('settings.manage') && $hasMod('attendance_integration')) {
                 $menus[] = ['title' => 'Integrasi & Automasi', 'sub' => 'API mesin absensi, .ics & pengingat', 'url' => route('app.integrations.index'), 'type' => 'Menu'];
             }
 
@@ -114,18 +132,20 @@ class ProfileV2Controller extends Controller
             }
             if ($user->hasPermission('employees.manage')) {
                 $menus[] = ['title' => 'Inventaris & Aset Perusahaan', 'sub' => 'Laptop, ID card, seragam/APD', 'url' => route('app.assets.index'), 'type' => 'Menu'];
-                $menus[] = ['title' => 'Offboarding & Paklaring', 'sub' => 'Resign, habis kontrak & PHK', 'url' => route('app.offboarding.index'), 'type' => 'Menu'];
+                if ($hasMod('offboarding')) {
+                    $menus[] = ['title' => 'Offboarding & Paklaring', 'sub' => 'Resign, habis kontrak & PHK', 'url' => route('app.offboarding.index'), 'type' => 'Menu'];
+                }
             }
-            if ($user->hasAnyPermission(['employees.manage', 'workspace.manage_division', 'workspace.view_all'])) {
+            if ($hasMod('performance') && $user->hasAnyPermission(['employees.manage', 'workspace.manage_division', 'workspace.view_all'])) {
                 $menus[] = ['title' => 'Evaluasi Kinerja & KPI', 'sub' => 'Penilaian performa berkala tim', 'url' => route('app.performance.index'), 'type' => 'Menu'];
             }
-            if ($user->hasAnyPermission(['payroll.view', 'payroll.manage', 'payroll.approve_final'])) {
+            if ($hasMod('payroll') && $user->hasAnyPermission(['payroll.view', 'payroll.manage', 'payroll.approve_final'])) {
                 $menus[] = ['title' => 'Finance & Payroll', 'sub' => 'Hitung gaji, bonus & CSV bank', 'url' => route('app.payroll.index'), 'type' => 'Menu'];
             }
             if ($user->hasPermission('billing.manage')) {
                 $menus[] = ['title' => 'Paket & Tagihan SaaS', 'sub' => 'Kuota paket & cetak invoice PDF', 'url' => route('app.billing.index'), 'type' => 'Menu'];
             }
-            if (! ($user->department?->isFieldMode())) {
+            if ($hasMod('projects') && ! ($user->department?->isFieldMode())) {
                 $menus[] = ['title' => 'Project Management', 'sub' => 'Board, List, Gantt & Assets', 'url' => route('projects.index'), 'type' => 'Menu'];
             }
         }
@@ -153,7 +173,8 @@ class ProfileV2Controller extends Controller
                 }
             }
 
-            if (! ($user->department?->isFieldMode())) {
+            $tasksAllowed = $user->tenant && (EntitlementService::isModuleEnabled($user->tenant, 'tasks') || EntitlementService::isModuleEnabled($user->tenant, 'projects'));
+            if ($tasksAllowed && ! ($user->department?->isFieldMode())) {
                 $canViewHrOps = $user->roleSlug() === 'owner'
                     || $user->hasAnyPermission(['dashboard.hr', 'employees.manage', 'employees.create_edit']);
                 $canViewAllTasks = $user->roleSlug() === 'owner' || $user->hasPermission('workspace.view_all');

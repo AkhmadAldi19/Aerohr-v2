@@ -2,6 +2,7 @@
 
 use App\Http\Middleware\EnsureAccountType;
 use App\Http\Middleware\EnsureActiveAccount;
+use App\Http\Middleware\EnsureModuleEnabled;
 use App\Http\Middleware\EnsurePermission;
 use App\Http\Middleware\EnsureRoleSlug;
 use App\Http\Middleware\EnsureTenantIsolation;
@@ -26,6 +27,7 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->alias([
             'account' => EnsureAccountType::class,
             'active.account' => EnsureActiveAccount::class,
+            'module' => EnsureModuleEnabled::class,
             'permission' => EnsurePermission::class,
             'tenant.isolated' => EnsureTenantIsolation::class,
             'role' => EnsureRoleSlug::class,
