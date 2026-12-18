@@ -150,16 +150,25 @@ class Phase2EntitlementBoundaryTest extends TestCase
             'approver_role_slug' => 'hr_manager',
         ])->assertRedirect();
 
-        // Basic standard leave approval remains functional
+        // Basic standard leave approval remains functional (non-self-approval: owner approves staff's leave)
+        $basicStaff = User::query()->create([
+            'tenant_id' => $basicTenant->id,
+            'department_id' => $basicDept->id,
+            'name' => 'Basic Staff',
+            'email' => 'staff-basic@bound-basic.test',
+            'password' => Hash::make('secret123'),
+            'account_type' => 'company',
+            'is_active' => true,
+        ]);
         $leave = LeaveRequest::query()->create([
             'tenant_id' => $basicTenant->id,
-            'user_id' => $basicOwner->id,
+            'user_id' => $basicStaff->id,
             'type' => 'Cuti Tahunan',
             'start_date' => '2026-12-22',
             'end_date' => '2026-12-23',
             'days_count' => 2,
             'reason' => 'Cuti biasa',
-            'status' => 'Menunggu',
+            'status' => 'Menunggu HR',
         ]);
         $this->actingAs($basicOwner)->patch(route('app.approvals.leaves.review', $leave), [
             'decision' => 'approve',

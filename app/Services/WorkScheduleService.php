@@ -2,14 +2,107 @@
 
 namespace App\Services;
 
+use App\Models\CompanyHoliday;
+use App\Models\User;
 use App\Models\WorkShift;
 use Carbon\Carbon;
 
 /**
- * Timezone-aware work schedule evaluator supporting standard, flexible, and overnight shifts.
+ * Timezone-aware work schedule engine supporting standard, flexible, and overnight shifts,
+ * working days, location-scoped holidays, effective dates, and overnight attendance attribution.
  */
 class WorkScheduleService
 {
+    /**
+     * Resolve the active WorkShift applicable for an employee on a specific work date.
+     * Precedence: assigned employee shift (if active and effective_date <= workDate) -> location shift -> tenant default active shift.
+     */
+    public static function resolveForEmployee(User $employee, string $workDate): ?WorkShift
+    {
+        $date = Carbon::parse($workDate)->startOfDay();
+
+        $assigned = $employee->relationLoaded('workShift') ? $employee->workShift : $employee->workShift()->first();
+        if ($assigned && $assigned->is_active && (! $assigned->effective_date || $assigned->effective_date->lessThanOrEqualTo($date))) {
+            return $assigned;
+        }
+
+        if (! $employee->tenant_id) {
+            return null;
+        }
+
+        $deptLocId = $employee->department?->office_location_id;
+
+        return WorkShift::query()
+            ->where('tenant_id', $employee->tenant_id)
+            ->where('is_active', true)
+            ->where(function ($q) use ($date): void {
+                $q->whereNull('effective_date')->orWhereDate('effective_date', '<=', $date->toDateString());
+            })
+            ->orderByRaw($deptLocId ? 'CASE WHEN office_location_id = ? THEN 0 ELSE 1 END' : '1', $deptLocId ? [$deptLocId] : [])
+            ->orderByDesc('effective_date')
+            ->orderBy('id')
+            ->first();
+    }
+
+    /**
+     * Evaluate whether a given date is a working day considering shift working_days and location-scoped holidays.
+     *
+     * @return array{is_working_day: bool, reason: string}
+     */
+    public static function isWorkingDay(WorkShift $shift, string $workDate, ?int $tenantId = null, ?int $officeLocationId = null): array
+    {
+        $date = Carbon::parse($workDate)->startOfDay();
+        $workingDays = is_array($shift->working_days) && ! empty($shift->working_days)
+            ? array_map('intval', $shift->working_days)
+            : [1, 2, 3, 4, 5];
+
+        if (! in_array((int) $date->dayOfWeekIso, $workingDays, true)) {
+            return ['is_working_day' => false, 'reason' => 'Hari libur mingguan (rest day)'];
+        }
+
+        $tid = $tenantId ?? $shift->tenant_id;
+        if ($tid) {
+            $locId = $officeLocationId ?? $shift->office_location_id;
+            $holiday = CompanyHoliday::query()
+                ->where('tenant_id', $tid)
+                ->whereDate('holiday_date', $date->toDateString())
+                ->where(function ($q) use ($locId): void {
+                    $q->whereNull('office_location_id');
+                    if ($locId) {
+                        $q->orWhere('office_location_id', $locId);
+                    }
+                })
+                ->first();
+
+            if ($holiday) {
+                return ['is_working_day' => false, 'reason' => "Hari libur: {$holiday->name}"];
+            }
+        }
+
+        return ['is_working_day' => true, 'reason' => 'Hari kerja'];
+    }
+
+    /**
+     * Attribute an overnight shift punch (e.g. 02:00 or 05:50 on a 22:00-06:00 shift)
+     * to the previous calendar work date.
+     */
+    public static function resolveAttendanceDate(WorkShift $shift, Carbon $punchTime, string $timezone = 'Asia/Jakarta'): string
+    {
+        $tz = in_array($timezone, timezone_identifiers_list(), true) ? $timezone : 'Asia/Jakarta';
+        $local = $punchTime->copy()->setTimezone($tz);
+        $isOvernight = (bool) ($shift->is_overnight ?? false) || ($shift->end_time <= $shift->start_time);
+
+        if ($isOvernight) {
+            $endToday = Carbon::parse($local->toDateString().' '.$shift->end_time, $tz)->addHours(2);
+            $startToday = Carbon::parse($local->toDateString().' '.$shift->start_time, $tz);
+            if ($local->lessThanOrEqualTo($endToday) && $local->lessThan($startToday)) {
+                return $local->copy()->subDay()->toDateString();
+            }
+        }
+
+        return $local->toDateString();
+    }
+
     /**
      * Compute shift start and end Carbon instances in the given timezone,
      * properly crossing midnight when shift is overnight or end_time <= start_time.

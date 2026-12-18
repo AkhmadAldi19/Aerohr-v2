@@ -31,6 +31,13 @@ class PayrollRun extends Model
         'reopen_reason',
         'reopened_by',
         'reopened_at',
+        'config_snapshot',
+        'cutoff_start_date',
+        'cutoff_end_date',
+        'payroll_group_id',
+        'payroll_frequency',
+        'period_code',
+        'payment_date',
     ];
 
     protected function casts(): array
@@ -45,6 +52,10 @@ class PayrollRun extends Model
             'approved_at' => 'datetime',
             'paid_at' => 'datetime',
             'reopened_at' => 'datetime',
+            'config_snapshot' => 'array',
+            'cutoff_start_date' => 'date',
+            'cutoff_end_date' => 'date',
+            'payment_date' => 'date',
         ];
     }
 

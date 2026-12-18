@@ -28,6 +28,9 @@ class User extends Authenticatable
         'employee_code',
         'position_title',
         'base_salary',
+        'salary_basis',
+        'daily_rate',
+        'hourly_rate',
         'bank_name',
         'bank_account',
         'annual_leave_quota',
@@ -36,6 +39,7 @@ class User extends Authenticatable
         'contract_type',
         'contract_end_date',
         'onboarding_stage',
+        'join_date',
         'exit_date',
     ];
 
@@ -51,7 +55,10 @@ class User extends Authenticatable
             'password' => 'hashed',
             'is_active' => 'boolean',
             'base_salary' => 'integer',
+            'daily_rate' => 'integer',
+            'hourly_rate' => 'integer',
             'annual_leave_quota' => 'integer',
+            'join_date' => 'date',
             'exit_date' => 'date',
             'contract_end_date' => 'date',
         ];

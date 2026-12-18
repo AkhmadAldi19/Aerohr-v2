@@ -99,6 +99,12 @@ class ShiftAttendanceController extends Controller
             ? $request->boolean('is_overnight')
             : ($validated['end_time'] <= $validated['start_time']);
 
+        // Granular `advanced_shifts` entitlement gate (Phase 2C.7): factory & overnight shifts require Enterprise/legacy entitlement
+        $isAdvancedShift = ($validated['schedule_type'] ?? 'office') === 'factory' || $isOvernight;
+        if ($isAdvancedShift && ! \App\Services\EntitlementService::isModuleEnabled($tenant, 'advanced_shifts')) {
+            abort(403, 'Konfigurasi Shift Pabrik / Overnight (Advanced Shifts) hanya tersedia pada paket Enterprise.');
+        }
+
         $shift = WorkShift::query()->create([
             'tenant_id' => $tenant->id,
             'name' => $validated['name'],

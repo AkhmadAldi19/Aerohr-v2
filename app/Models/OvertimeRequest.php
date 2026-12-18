@@ -25,6 +25,8 @@ class OvertimeRequest extends Model
         'final_reviewed_by',
         'final_reviewed_at',
         'review_note',
+        'workflow_version',
+        'workflow_snapshot',
     ];
 
     protected function casts(): array
@@ -34,6 +36,8 @@ class OvertimeRequest extends Model
             'hours' => 'float',
             'l1_reviewed_at' => 'datetime',
             'final_reviewed_at' => 'datetime',
+            'workflow_version' => 'integer',
+            'workflow_snapshot' => 'array',
         ];
     }
 

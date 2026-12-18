@@ -182,4 +182,97 @@ class ApprovalWorkflowService
         return self::resolveApprovers($actor->tenant_id, $workflowType, $stageOrder, $requester, $amount)
             ->contains('id', $actor->id);
     }
+
+    /**
+     * Capture an immutable workflow snapshot when a new approval request is submitted (Phase 2C.6).
+     * Ensures later workflow modifications affect new requests without breaking pending requests.
+     *
+     * @return array{workflow_version: int, stages: list<array<string, mixed>>}
+     */
+    public static function captureSnapshot(int $tenantId, string $workflowType, ?User $requester = null, int $amount = 0): array
+    {
+        $authorities = ApprovalAuthority::query()
+            ->where('tenant_id', $tenantId)
+            ->where('workflow_type', $workflowType)
+            ->where('is_active', true)
+            ->orderBy('stage_order')
+            ->get();
+
+        $version = (int) ($authorities->max('workflow_version') ?: 1);
+        $stages = $authorities->map(fn (ApprovalAuthority $a): array => [
+            'stage_order' => (int) $a->stage_order,
+            'stage_name' => $a->stage_name,
+            'approver_type' => $a->approver_type ?? 'role',
+            'approver_role_slug' => $a->approver_role_slug,
+            'approver_user_id' => $a->approver_user_id,
+            'department_id' => $a->department_id,
+            'min_amount' => $a->min_amount,
+            'max_amount' => $a->max_amount,
+        ])->values()->all();
+
+        return [
+            'workflow_version' => $version,
+            'stages' => $stages,
+        ];
+    }
+
+    /**
+     * Verify whether an actor is authorized to approve a request bound to a specific workflow snapshot.
+     * Falls back safely to live rules for legacy pending requests without a snapshot.
+     */
+    public static function canApproveWithSnapshot(
+        User $actor,
+        string $workflowType,
+        ?array $snapshot,
+        int $stageOrder = 1,
+        ?User $requester = null,
+        int $amount = 0
+    ): bool {
+        if (! $actor->tenant_id || ! $actor->is_active) {
+            return false;
+        }
+        if ($requester && $requester->tenant_id !== $actor->tenant_id) {
+            return false;
+        }
+        if ($requester && $actor->id === $requester->id) {
+            return false;
+        }
+        if ($actor->roleSlug() === 'owner') {
+            return true;
+        }
+
+        if (! $snapshot || empty($snapshot['stages'])) {
+            return self::canApprove($actor, $workflowType, $stageOrder, $requester, $amount);
+        }
+
+        $stageMatches = collect($snapshot['stages'])
+            ->filter(fn (array $s) => (int) ($s['stage_order'] ?? 0) === $stageOrder)
+            ->filter(fn (array $s) => ($s['min_amount'] === null || $amount >= (int) $s['min_amount'])
+                && ($s['max_amount'] === null || $amount <= (int) $s['max_amount']));
+
+        if ($stageMatches->isEmpty()) {
+            return self::canApprove($actor, $workflowType, $stageOrder, $requester, $amount);
+        }
+
+        foreach ($stageMatches as $stage) {
+            $type = $stage['approver_type'] ?? 'role';
+            if ($type === 'specific_user' && (int) ($stage['approver_user_id'] ?? 0) === $actor->id) {
+                return true;
+            }
+            if ($type === 'direct_manager' && $requester && (int) $requester->manager_id === $actor->id) {
+                return true;
+            }
+            if ($type === 'department_head' && $requester?->department_id) {
+                $deptMgr = Department::query()->where('tenant_id', $actor->tenant_id)->where('id', $requester->department_id)->value('manager_id');
+                if ((int) $deptMgr === $actor->id) {
+                    return true;
+                }
+            }
+            if ($type === 'role' && $actor->roleSlug() === ($stage['approver_role_slug'] ?? '')) {
+                return true;
+            }
+        }
+
+        return false;
+    }
 }

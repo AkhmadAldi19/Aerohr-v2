@@ -30,8 +30,8 @@ class ReportingCenterController extends Controller
         'payroll' => ['label' => 'Payroll Reports', 'desc' => 'Rekap periode penggajian, total gross, potongan, net & status kunci.', 'perms' => ['payroll.view', 'payroll.manage', 'payroll.approve_final'], 'module' => 'payroll'],
         'tasks' => ['label' => 'Task Reports', 'desc' => 'Rekap tugas harian/operasional, prioritas, deadline, overdue & eskalasi.', 'perms' => ['dashboard.hr', 'dashboard.finance', 'workspace.manage_division', 'workspace.view_all', 'employees.manage'], 'module' => 'tasks'],
         'projects' => ['label' => 'Project Reports', 'desc' => 'Ringkasan workspace proyek kolaboratif, PM, jumlah anggota & progres.', 'perms' => ['workspace.manage_division', 'workspace.view_all', 'employees.manage'], 'module' => 'projects'],
-        'production' => ['label' => 'Production Reports', 'desc' => 'Rekap produksi pabrik: target vs actual, reject/defect, dan downtime.', 'perms' => ['factory.instructions', 'factory.checklist', 'dashboard.executive'], 'module' => 'factory_operations'],
-        'issues' => ['label' => 'Issue & K3 Reports', 'desc' => 'Rekap laporan kerusakan mesin, masalah produksi, insiden K3 & Near Miss.', 'perms' => ['factory.issues', 'factory.instructions', 'dashboard.executive'], 'module' => 'factory_operations'],
+        'production' => ['label' => 'Production Reports', 'desc' => 'Rekap produksi pabrik: target vs actual, reject/defect, dan downtime.', 'perms' => ['factory.instructions', 'factory.checklist', 'dashboard.executive'], 'module' => 'factory_operations', 'advanced' => true],
+        'issues' => ['label' => 'Issue & K3 Reports', 'desc' => 'Rekap laporan kerusakan mesin, masalah produksi, insiden K3 & Near Miss.', 'perms' => ['factory.issues', 'factory.instructions', 'dashboard.executive'], 'module' => 'factory_operations', 'advanced' => true],
     ];
 
     public function index(Request $request): View
@@ -42,7 +42,9 @@ class ReportingCenterController extends Controller
 
         $available = collect(self::REPORTS)
             ->filter(fn (array $meta) => ($user->roleSlug() === 'owner' || $user->hasAnyPermission($meta['perms']))
-                && $tenant && EntitlementService::isModuleEnabled($tenant, $meta['module']))
+                && $tenant
+                && EntitlementService::isModuleEnabled($tenant, $meta['module'])
+                && (! ($meta['advanced'] ?? false) || EntitlementService::isModuleEnabled($tenant, 'reports_advanced')))
             ->map(function (array $meta, string $key) use ($tenantId): array {
                 $count = match ($key) {
                     'employees' => User::where('tenant_id', $tenantId)->where('account_type', 'company')->count(),
@@ -75,6 +77,9 @@ class ReportingCenterController extends Controller
         $meta = self::REPORTS[$type];
         abort_unless($user->roleSlug() === 'owner' || $user->hasAnyPermission($meta['perms']), 403, 'Anda tidak memiliki izin untuk mengakses laporan ini.');
         abort_unless($user->tenant && EntitlementService::isModuleEnabled($user->tenant, $meta['module']), 403, 'Modul laporan ini tidak aktif atau tidak termasuk dalam paket langganan perusahaan Anda.');
+        if ($meta['advanced'] ?? false) {
+            abort_unless(EntitlementService::isModuleEnabled($user->tenant, 'reports_advanced'), 403, 'Laporan lanjutan (Advanced Reporting) hanya tersedia pada paket Enterprise.');
+        }
 
         $tenantId = $user->tenant_id;
         $lines = [];

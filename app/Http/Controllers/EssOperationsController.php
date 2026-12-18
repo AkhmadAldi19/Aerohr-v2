@@ -11,7 +11,10 @@ use App\Models\OfficeLocation;
 use App\Models\OvertimeRequest;
 use App\Models\User;
 use App\Services\ActivityNotificationService;
+use App\Services\ApprovalWorkflowService;
+use App\Services\WorkScheduleService;
 use App\Support\AccessScope;
+use App\Support\TenantFormatting;
 use Carbon\Carbon;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -24,8 +27,14 @@ class EssOperationsController extends Controller
 {
     public function clock(Request $request): RedirectResponse
     {
-        $user = $request->user()->load('workShift');
-        $today = now()->toDateString();
+        $user = $request->user()->load(['tenant', 'workShift', 'department']);
+        $tenant = $user->tenant;
+        $tz = TenantFormatting::timezone($tenant);
+        $nowLocal = TenantFormatting::now($tenant);
+        $shift = WorkScheduleService::resolveForEmployee($user, $nowLocal->toDateString());
+        $today = $shift
+            ? WorkScheduleService::resolveAttendanceDate($shift, $nowLocal, $tz)
+            : $nowLocal->toDateString();
 
         $log = AttendanceLog::query()
             ->where('user_id', $user->id)
@@ -40,11 +49,28 @@ class EssOperationsController extends Controller
                 'selfie' => ['nullable', 'image', 'max:5120'],
             ]);
 
+            // Server-side enforcement of tenant attendance_policy (Phase 2C.3)
+            $policy = is_array($tenant?->attendance_policy) ? $tenant->attendance_policy : [];
+            $allowedMethods = is_array($policy['allowed_methods'] ?? null) ? $policy['allowed_methods'] : ['manual', 'gps', 'selfie', 'machine'];
+            $hasGps = isset($validated['lat'], $validated['lng']);
+            $hasSelfie = $request->hasFile('selfie');
+
+            if (! $hasGps && ! $hasSelfie && ! in_array('manual', $allowedMethods, true)) {
+                return back()->withErrors(['attendance' => 'Absensi manual tidak diizinkan oleh kebijakan perusahaan. Gunakan metode yang diizinkan (GPS/Selfie).']);
+            }
+            if (! empty($policy['require_selfie']) && ! $hasSelfie) {
+                return back()->withErrors(['selfie' => 'Foto selfie wajib dilampirkan sesuai kebijakan absensi perusahaan.']);
+            }
+
             $matchedLocation = null;
             $distanceMeters = null;
             $locations = OfficeLocation::query()->where('tenant_id', $user->tenant_id)->where('is_active', true)->get();
 
-            if ($locations->isNotEmpty() && isset($validated['lat'], $validated['lng'])) {
+            if (! empty($policy['require_geofence']) && $locations->isNotEmpty() && ! $hasGps) {
+                return back()->withErrors(['gps' => 'Koordinat GPS wajib dikirim untuk verifikasi geofence sesuai kebijakan perusahaan.']);
+            }
+
+            if ($locations->isNotEmpty() && $hasGps) {
                 $bestDist = PHP_INT_MAX;
                 foreach ($locations as $loc) {
                     $dist = $loc->distanceTo((float) $validated['lat'], (float) $validated['lng']);
@@ -62,15 +88,14 @@ class EssOperationsController extends Controller
                 }
             }
 
-            $selfiePath = $request->hasFile('selfie')
+            $selfiePath = $hasSelfie
                 ? $request->file('selfie')->store("attendance-selfies/{$user->tenant_id}", 'local')
                 : null;
 
             $status = 'Hadir';
-            if ($user->workShift) {
-                $shiftStart = Carbon::parse($today.' '.$user->workShift->start_time)
-                    ->addMinutes($user->workShift->late_tolerance_minutes);
-                if (now()->gt($shiftStart)) {
+            if ($shift) {
+                $eval = WorkScheduleService::evaluateAttendance($shift, $today, $nowLocal, null, $tz);
+                if ($eval['is_late']) {
                     $status = 'Terlambat';
                 }
             }
@@ -78,10 +103,10 @@ class EssOperationsController extends Controller
             AttendanceLog::query()->create([
                 'tenant_id' => $user->tenant_id,
                 'user_id' => $user->id,
-                'work_shift_id' => $user->work_shift_id,
+                'work_shift_id' => $shift?->id ?? $user->work_shift_id,
                 'office_location_id' => $matchedLocation?->id,
                 'attendance_date' => $today,
-                'clock_in_at' => now(),
+                'clock_in_at' => $nowLocal,
                 'mood' => $validated['mood'] ?? 'semangat',
                 'status' => $status,
                 'lat' => $validated['lat'] ?? null,
@@ -92,13 +117,13 @@ class EssOperationsController extends Controller
 
             $locNote = $matchedLocation ? " di {$matchedLocation->name} ({$distanceMeters}m)" : '';
 
-            return back()->with('success', 'Absen Masuk berhasil dicatat pukul '.now()->format('H:i')."{$locNote} ({$status}).");
+            return back()->with('success', 'Absen Masuk berhasil dicatat pukul '.TenantFormatting::formatTime($nowLocal, $tenant)."{$locNote} ({$status}).");
         }
 
         if (! $log->clock_out_at) {
-            $log->update(['clock_out_at' => now()]);
+            $log->update(['clock_out_at' => $nowLocal]);
 
-            return back()->with('success', 'Absen Pulang berhasil dicatat pukul '.now()->format('H:i').'. Terima kasih atas kerja keras hari ini!');
+            return back()->with('success', 'Absen Pulang berhasil dicatat pukul '.TenantFormatting::formatTime($nowLocal, $tenant).'. Terima kasih atas kerja keras hari ini!');
         }
 
         return back()->with('success', 'Anda sudah menyelesaikan Absen Masuk & Pulang hari ini.');
@@ -120,13 +145,27 @@ class EssOperationsController extends Controller
 
     public function storeAttendanceCorrection(Request $request): RedirectResponse
     {
-        $user = $request->user();
+        $user = $request->user()->load('tenant');
+        $policy = is_array($user->tenant?->attendance_policy) ? $user->tenant->attendance_policy : [];
+
+        if (array_key_exists('allow_correction', $policy) && ! $policy['allow_correction']) {
+            return back()->withErrors(['correction_date' => 'Pengajuan koreksi absensi dinonaktifkan oleh kebijakan perusahaan.']);
+        }
+
         $validated = $request->validate([
             'correction_date' => ['required', 'date'],
             'requested_clock_in' => ['required', 'date_format:H:i'],
             'requested_clock_out' => ['nullable', 'date_format:H:i'],
             'reason' => ['required', 'string', 'max:500'],
         ]);
+
+        if (! empty($policy['correction_max_days'])) {
+            $maxDays = (int) $policy['correction_max_days'];
+            $daysAgo = Carbon::parse($validated['correction_date'])->startOfDay()->diffInDays(TenantFormatting::now($user->tenant)->startOfDay(), false);
+            if ($daysAgo > $maxDays) {
+                return back()->withErrors(['correction_date' => "Koreksi absensi hanya dapat diajukan maksimal {$maxDays} hari ke belakang."]);
+            }
+        }
 
         $existingLog = AttendanceLog::query()
             ->where('tenant_id', $user->tenant_id)
@@ -169,23 +208,48 @@ class EssOperationsController extends Controller
 
     public function storeLeave(Request $request): RedirectResponse
     {
-        $user = $request->user();
+        $user = $request->user()->load(['workShift', 'department']);
         $validated = $request->validate([
-            'type' => ['required', Rule::in(['Cuti Tahunan', 'Sakit', 'Izin Khusus'])],
+            'type' => ['required', Rule::in(['Cuti Tahunan', 'Sakit', 'Izin Khusus', 'Cuti Tanpa Gaji'])],
             'start_date' => ['required', 'date'],
             'end_date' => ['required', 'date', 'after_or_equal:start_date'],
             'reason' => ['required', 'string', 'max:500'],
             'attachment' => ['nullable', 'file', 'max:5120', 'mimes:pdf,jpg,jpeg,png,webp'],
         ]);
 
+        // Check matching tenant LeavePolicy eligibility if configured (Phase 2C.4)
+        $matchingPolicy = \App\Models\LeavePolicy::query()
+            ->where('tenant_id', $user->tenant_id)
+            ->where('is_active', true)
+            ->where('name', $validated['type'])
+            ->first();
+
+        if ($matchingPolicy) {
+            $elig = \App\Services\LeavePolicyService::checkEligibility($user, $matchingPolicy, $validated['start_date']);
+            if (! $elig['eligible']) {
+                return back()->withErrors(['type' => $elig['reason']]);
+            }
+        }
+
         $attachmentPath = $request->hasFile('attachment')
             ? $request->file('attachment')->store("leave-attachments/{$user->tenant_id}", 'local')
             : null;
 
-        $days = Carbon::parse($validated['start_date'])->diffInDays(Carbon::parse($validated['end_date'])) + 1;
-        $initialStatus = $user->manager_id ? 'Menunggu Manager' : 'Menunggu HR';
+        $workingDays = \App\Services\LeavePolicyService::calculateWorkingLeaveDays(
+            $user->tenant_id,
+            $validated['start_date'],
+            $validated['end_date'],
+            $user->workShift,
+            $user->department?->office_location_id
+        );
+        $days = $workingDays > 0
+            ? $workingDays
+            : (Carbon::parse($validated['start_date'])->diffInDays(Carbon::parse($validated['end_date'])) + 1);
 
-        LeaveRequest::query()->create([
+        $initialStatus = $user->manager_id ? 'Menunggu Manager' : 'Menunggu HR';
+        $snapshot = ApprovalWorkflowService::captureSnapshot($user->tenant_id, 'leave', $user);
+
+        $leavePayload = [
             'tenant_id' => $user->tenant_id,
             'user_id' => $user->id,
             'manager_id' => $user->manager_id,
@@ -196,7 +260,16 @@ class EssOperationsController extends Controller
             'reason' => $validated['reason'],
             'attachment_path' => $attachmentPath,
             'status' => $initialStatus,
-        ]);
+        ];
+
+        if (\Illuminate\Support\Facades\Schema::hasColumn('leave_requests', 'workflow_snapshot')) {
+            $leavePayload['workflow_version'] = $snapshot['workflow_version'];
+            $leavePayload['workflow_snapshot'] = $snapshot;
+            $leavePayload['is_paid'] = $validated['type'] !== 'Cuti Tanpa Gaji' && ($matchingPolicy ? (bool) $matchingPolicy->is_paid : true);
+            $leavePayload['balance_deducted'] = false;
+        }
+
+        LeaveRequest::query()->create($leavePayload);
 
         if ($user->manager) {
             ActivityNotificationService::notify($user->manager, "Pengajuan {$validated['type']} Baru", "{$user->name} mengajukan {$validated['type']} ({$days} hari).", 'approval', route('app.approvals.index', ['tab' => 'leaves']));
@@ -217,8 +290,9 @@ class EssOperationsController extends Controller
         ]);
 
         $initialStatus = $user->manager_id ? 'Menunggu Manager' : 'Menunggu HR';
+        $snapshot = ApprovalWorkflowService::captureSnapshot($user->tenant_id, 'overtime', $user);
 
-        OvertimeRequest::query()->create([
+        $otPayload = [
             'tenant_id' => $user->tenant_id,
             'user_id' => $user->id,
             'manager_id' => $user->manager_id,
@@ -228,7 +302,13 @@ class EssOperationsController extends Controller
             'hours' => $validated['hours'],
             'reason' => $validated['reason'],
             'status' => $initialStatus,
-        ]);
+        ];
+        if (\Illuminate\Support\Facades\Schema::hasColumn('overtime_requests', 'workflow_snapshot')) {
+            $otPayload['workflow_version'] = $snapshot['workflow_version'];
+            $otPayload['workflow_snapshot'] = $snapshot;
+        }
+
+        OvertimeRequest::query()->create($otPayload);
 
         return back()->with('success', "Pengajuan lembur {$validated['hours']} jam terkirim — Status: {$initialStatus}.");
     }
@@ -249,8 +329,9 @@ class EssOperationsController extends Controller
             : null;
 
         $initialStatus = $user->manager_id ? 'Menunggu Manager' : 'Menunggu Finance';
+        $snapshot = ApprovalWorkflowService::captureSnapshot($user->tenant_id, 'claim', $user, (int) $validated['amount']);
 
-        ClaimRequest::query()->create([
+        $claimPayload = [
             'tenant_id' => $user->tenant_id,
             'user_id' => $user->id,
             'manager_id' => $user->manager_id,
@@ -260,7 +341,13 @@ class EssOperationsController extends Controller
             'description' => $validated['description'],
             'receipt_path' => $receiptPath,
             'status' => $initialStatus,
-        ]);
+        ];
+        if (\Illuminate\Support\Facades\Schema::hasColumn('claim_requests', 'workflow_snapshot')) {
+            $claimPayload['workflow_version'] = $snapshot['workflow_version'];
+            $claimPayload['workflow_snapshot'] = $snapshot;
+        }
+
+        ClaimRequest::query()->create($claimPayload);
 
         if ($user->manager) {
             ActivityNotificationService::notify($user->manager, 'Pengajuan Klaim Baru', "{$user->name} mengajukan klaim {$validated['category']} Rp ".number_format($validated['amount'], 0, ',', '.').'.', 'approval', route('app.approvals.index', ['tab' => 'claims']));

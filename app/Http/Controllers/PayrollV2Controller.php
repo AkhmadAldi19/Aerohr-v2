@@ -7,11 +7,15 @@ use App\Models\ClaimRequest;
 use App\Models\LeaveRequest;
 use App\Models\OvertimeRequest;
 use App\Models\PayrollConfig;
+use App\Models\PayrollGroup;
 use App\Models\PayrollItem;
 use App\Models\PayrollRun;
 use App\Models\User;
 use App\Services\ActivityNotificationService;
 use App\Services\ApprovalWorkflowService;
+use App\Services\PayrollGroupService;
+use App\Services\PayrollPaymentScheduleService;
+use App\Services\PayrollPeriodService;
 use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -69,6 +73,7 @@ class PayrollV2Controller extends Controller
             'tax_threshold' => ['required', 'integer', 'min:0'],
             'late_penalty_per_day' => ['required', 'integer', 'min:0'],
             'unpaid_leave_deduction_per_day' => ['required', 'integer', 'min:0'],
+            'cutoff_mode' => ['nullable', Rule::in(['calendar_month', 'cutoff_day'])],
             'cutoff_day' => ['nullable', 'integer', 'min:1', 'max:31'],
             'payment_day' => ['nullable', 'integer', 'min:1', 'max:31'],
             'proration_mode' => ['nullable', Rule::in(['calendar_days', 'working_days', 'none'])],
@@ -81,7 +86,8 @@ class PayrollV2Controller extends Controller
         $config = PayrollConfig::forTenant($tenant->id);
         $config->update([
             ...$validated,
-            'cutoff_day' => (int) ($validated['cutoff_day'] ?? $config->cutoff_day ?? 25),
+            'cutoff_mode' => $validated['cutoff_mode'] ?? $config->cutoff_mode ?? 'calendar_month',
+            'cutoff_day' => (int) ($validated['cutoff_day'] ?? $config->cutoff_day ?? 31),
             'payment_day' => (int) ($validated['payment_day'] ?? $config->payment_day ?? 28),
             'proration_mode' => $validated['proration_mode'] ?? $config->proration_mode ?? 'calendar_days',
             'rounding_unit' => (int) ($validated['rounding_unit'] ?? $config->rounding_unit ?? 100),
@@ -100,6 +106,18 @@ class PayrollV2Controller extends Controller
         return back()->with('success', 'Konfigurasi formula payroll berhasil disimpan & tercatat di Audit Log.');
     }
 
+    /**
+     * Resolve deterministic payroll cutoff date window using EXPLICIT cutoff_mode
+     * ('calendar_month' or 'cutoff_day' 1..31 clamped to month end).
+     * Never infers calendar_month from the numerical cutoff_day value.
+     *
+     * @return array{start: Carbon, end: Carbon, mode: string, effective_cutoff_day: int|null}
+     */
+    public static function resolveCutoffWindow(string $period, int $cutoffDay, string $cutoffMode = 'cutoff_day'): array
+    {
+        return PayrollPeriodService::resolveMonthlyPeriod($period, $cutoffMode, $cutoffDay);
+    }
+
     public function generate(Request $request): RedirectResponse
     {
         $user = $request->user();
@@ -107,11 +125,45 @@ class PayrollV2Controller extends Controller
 
         $validated = $request->validate([
             'period' => ['required', 'date_format:Y-m'],
+            'payroll_group_id' => ['nullable', 'integer'],
         ]);
 
         $period = $validated['period'];
-        $startOfMonth = Carbon::createFromFormat('Y-m', $period)->startOfMonth();
-        $endOfMonth = $startOfMonth->copy()->endOfMonth();
+        $config = PayrollConfig::forTenant($tenant->id);
+
+        $explicitGroupId = $validated['payroll_group_id'] ?? null;
+        $group = $explicitGroupId
+            ? PayrollGroup::query()->where('tenant_id', $tenant->id)->findOrFail($explicitGroupId)
+            : PayrollGroup::defaultForTenant($tenant->id);
+
+        $frequency = (string) ($group->payroll_frequency ?? 'monthly');
+        $cutoffMode = $explicitGroupId
+            ? (string) ($group->cutoff_mode ?? 'calendar_month')
+            : (string) ($config->cutoff_mode ?? 'calendar_month');
+        $cutoffDay = $explicitGroupId
+            ? (int) ($group->cutoff_day ?? 31)
+            : (int) ($config->cutoff_day ?? 31);
+
+        $window = self::resolveCutoffWindow($period, $cutoffDay, $cutoffMode);
+        $startOfMonth = $window['start'];
+        $endOfMonth = $window['end'];
+
+        $employees = User::query()
+            ->with(['workShift', 'department'])
+            ->where('tenant_id', $tenant->id)
+            ->where('account_type', 'company')
+            ->where('is_active', true)
+            ->orderBy('name')
+            ->get();
+
+        // Guard against unapproved salary_basis <-> payroll frequency conversions
+        foreach ($employees as $emp) {
+            $basis = (string) ($emp->salary_basis ?: 'monthly');
+            $compat = PayrollGroupService::validateCompensationCompatibility($basis, $frequency);
+            if (! $compat['allowed']) {
+                return back()->withErrors(['payroll' => $compat['reason']]);
+            }
+        }
 
         $run = PayrollRun::query()->firstOrCreate(
             ['tenant_id' => $tenant->id, 'period' => $period],
@@ -122,21 +174,62 @@ class PayrollV2Controller extends Controller
             return back()->withErrors(['payroll' => "Payroll periode {$period} sudah dikunci/dibayar. Gunakan fitur Reopen dengan alasan untuk mengubahnya."]);
         }
 
-        $config = PayrollConfig::forTenant($tenant->id);
-
-        $employees = User::query()
-            ->where('tenant_id', $tenant->id)
-            ->where('account_type', 'company')
-            ->where('is_active', true)
-            ->orderBy('name')
-            ->get();
-
         $totalGross = 0;
         $totalDeductions = 0;
         $totalNet = 0;
 
+        $periodTotalDays = max(1, (int) $startOfMonth->diffInDays($endOfMonth) + 1);
+        $prorationMode = (string) ($config->proration_mode ?? 'calendar_days');
+
         foreach ($employees as $emp) {
             $base = (int) $emp->base_salary;
+
+            // Distinct deterministic proration modes supporting mid-period join_date & exit_date
+            // Both numerator and denominator are evaluated using the employee's own workShift & location holidays.
+            if ($prorationMode !== 'none' && ($emp->join_date || $emp->exit_date)) {
+                $effStart = $startOfMonth->copy()->startOfDay();
+                $effEnd = $endOfMonth->copy()->startOfDay();
+                $needsProration = false;
+
+                if ($emp->join_date) {
+                    $joinDate = Carbon::parse($emp->join_date)->startOfDay();
+                    if ($joinDate->greaterThan($effStart) && $joinDate->lessThanOrEqualTo($effEnd)) {
+                        $effStart = $joinDate;
+                        $needsProration = true;
+                    }
+                }
+                if ($emp->exit_date) {
+                    $exitDate = Carbon::parse($emp->exit_date)->startOfDay();
+                    if ($exitDate->greaterThanOrEqualTo($effStart) && $exitDate->lessThan($effEnd)) {
+                        $effEnd = $exitDate;
+                        $needsProration = true;
+                    }
+                }
+
+                if ($needsProration) {
+                    if ($prorationMode === 'working_days') {
+                        $empPeriodWorking = max(1, \App\Services\LeavePolicyService::calculateWorkingLeaveDays(
+                            $tenant->id,
+                            $startOfMonth->toDateString(),
+                            $endOfMonth->toDateString(),
+                            $emp->workShift,
+                            $emp->department?->office_location_id
+                        ));
+                        $activeWorking = \App\Services\LeavePolicyService::calculateWorkingLeaveDays(
+                            $tenant->id,
+                            $effStart->toDateString(),
+                            $effEnd->toDateString(),
+                            $emp->workShift,
+                            $emp->department?->office_location_id
+                        );
+                        $base = (int) round($base * ($activeWorking / $empPeriodWorking));
+                    } else {
+                        $activeCalendar = max(1, (int) $effStart->diffInDays($effEnd) + 1);
+                        $base = (int) round($base * ($activeCalendar / $periodTotalDays));
+                    }
+                }
+            }
+
             $allowance = (int) round($base * ($config->allowance_rate_percent / 100));
 
             $attendanceDays = AttendanceLog::query()
@@ -176,7 +269,16 @@ class PayrollV2Controller extends Controller
                 ->whereBetween('claim_date', [$startOfMonth->toDateString(), $endOfMonth->toDateString()])
                 ->sum('amount');
 
-            $latePenalty = $lateDays * $config->late_penalty_per_day;
+            $unpaidLeaveDays = (int) LeaveRequest::query()
+                ->where('tenant_id', $tenant->id)
+                ->where('user_id', $emp->id)
+                ->where('status', 'Disetujui')
+                ->where(fn ($q) => $q->where('type', 'Cuti Tanpa Gaji')->orWhere('is_paid', false))
+                ->whereBetween('start_date', [$startOfMonth->toDateString(), $endOfMonth->toDateString()])
+                ->sum('days_count');
+
+            $latePenalty = ($lateDays * $config->late_penalty_per_day)
+                + ($unpaidLeaveDays * $config->unpaid_leave_deduction_per_day);
             $gross = $base + $allowance + $overtimePay + $reimbursementPay;
             $bpjs = (int) round($base * ($config->bpjs_rate_percent / 100));
             $tax = $base > $config->tax_threshold ? (int) round(($base - $config->tax_threshold) * ($config->tax_rate_percent / 100)) : 0;
@@ -211,13 +313,45 @@ class PayrollV2Controller extends Controller
             $totalNet += $net;
         }
 
-        $run->update([
+        $runPayload = [
             'status' => 'Draft',
             'total_gross' => $totalGross,
             'total_deductions' => $totalDeductions,
             'total_net' => $totalNet,
             'created_by' => $user->id,
-        ]);
+        ];
+        if (\Illuminate\Support\Facades\Schema::hasColumn('payroll_runs', 'config_snapshot')) {
+            $runPayload['cutoff_start_date'] = $startOfMonth->toDateString();
+            $runPayload['cutoff_end_date'] = $endOfMonth->toDateString();
+            if (\Illuminate\Support\Facades\Schema::hasColumn('payroll_runs', 'payroll_group_id')) {
+                $runPayload['payroll_group_id'] = $group->id;
+                $runPayload['payroll_frequency'] = $frequency;
+                $runPayload['period_code'] = $period;
+                $runPayload['payment_date'] = PayrollPaymentScheduleService::resolvePaymentDate(
+                    $group,
+                    $startOfMonth,
+                    $endOfMonth
+                )->toDateString();
+            }
+            $runPayload['config_snapshot'] = [
+                'allowance_rate_percent' => $config->allowance_rate_percent,
+                'overtime_divisor_hours' => $config->overtime_divisor_hours,
+                'overtime_multiplier' => $config->overtime_multiplier,
+                'bpjs_rate_percent' => $config->bpjs_rate_percent,
+                'tax_rate_percent' => $config->tax_rate_percent,
+                'tax_threshold' => $config->tax_threshold,
+                'late_penalty_per_day' => $config->late_penalty_per_day,
+                'unpaid_leave_deduction_per_day' => $config->unpaid_leave_deduction_per_day,
+                'cutoff_mode' => $cutoffMode,
+                'cutoff_day' => $cutoffDay,
+                'payroll_group_id' => $group->id,
+                'payroll_frequency' => $frequency,
+                'proration_mode' => $prorationMode,
+                'rounding_unit' => max(1, (int) ($config->rounding_unit ?? 1)),
+                'captured_at' => now()->toIso8601String(),
+            ];
+        }
+        $run->update($runPayload);
 
         ActivityNotificationService::audit($user, 'payroll.generated', $period, "Draft payroll dihitung untuk {$employees->count()} karyawan (Net: Rp ".number_format($totalNet, 0, ',', '.').')', 'PayrollRun', $run->id);
 

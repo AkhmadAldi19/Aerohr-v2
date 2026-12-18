@@ -68,6 +68,17 @@ class SettingsV2Controller extends Controller
             'logo' => ['nullable', 'file', 'mimes:png,jpg,jpeg,webp', 'max:2048'],
         ]);
 
+        // Granular `branding` entitlement gate (Phase 2C.7): reject branding writes if tenant lacks entitlement
+        $wantsBranding = $request->hasFile('logo')
+            || $request->filled('display_name')
+            || ($request->filled('brand_primary_color') && $request->input('brand_primary_color') !== ($tenant->brand_primary_color ?? '#0066FF'))
+            || ($request->filled('brand_accent_color') && $request->input('brand_accent_color') !== ($tenant->brand_accent_color ?? '#FFA000'))
+            || $request->filled('document_header_note');
+
+        if ($wantsBranding && ! EntitlementService::isModuleEnabled($tenant, 'branding')) {
+            abort(403, 'Modul Company Branding tidak termasuk dalam paket langganan perusahaan Anda.');
+        }
+
         $payload = collect($validated)->except('logo')->filter(fn ($v) => $v !== null)->all();
 
         if ($request->hasFile('logo')) {

@@ -20,6 +20,7 @@ class PayrollConfig extends Model
         'tax_threshold',
         'late_penalty_per_day',
         'unpaid_leave_deduction_per_day',
+        'cutoff_mode',
         'cutoff_day',
         'payment_day',
         'proration_mode',

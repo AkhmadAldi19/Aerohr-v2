@@ -7,8 +7,10 @@ use App\Models\LeaveRequest;
 use App\Models\OffboardingCase;
 use App\Models\OvertimeRequest;
 use App\Services\ActivityNotificationService;
+use App\Services\ApprovalWorkflowService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 
@@ -44,24 +46,72 @@ class ApprovalCenterController extends Controller
         ]);
     }
 
+    /**
+     * Enforce snapshot-bound workflow authorization when a request carries a non-empty workflow snapshot,
+     * along with mandatory anti-self-approval and active-account checks (Checkpoint 2CG-R.1).
+     */
+    private function authorizeWorkflowAction(
+        \App\Models\User $actor,
+        string $workflowType,
+        ?array $snapshot,
+        int $stageOrder,
+        ?\App\Models\User $requester,
+        int $amount = 0
+    ): void {
+        abort_unless($actor->is_active && $actor->tenant_id, 403, 'Akun approver tidak aktif.');
+        if ($requester) {
+            abort_if($requester->tenant_id !== $actor->tenant_id, 403, 'Akses lintas tenant ditolak.');
+            abort_if($requester->id === $actor->id, 403, 'Self-approval tidak diizinkan (segregation of duties).');
+        }
+
+        // Enforce bound workflow snapshot whenever configured stages were captured at submission time
+        if (is_array($snapshot) && ! empty($snapshot['stages'])) {
+            $hasStageInSnapshot = collect($snapshot['stages'])->contains(
+                fn (array $s) => (int) ($s['stage_order'] ?? 0) === $stageOrder
+            );
+            if ($hasStageInSnapshot) {
+                abort_unless(
+                    ApprovalWorkflowService::canApproveWithSnapshot($actor, $workflowType, $snapshot, $stageOrder, $requester, $amount),
+                    403,
+                    'Anda tidak berwenang menyetujui tahap ini berdasarkan snapshot workflow pengajuan.'
+                );
+            }
+        }
+    }
+
     public function reviewLeave(Request $request, LeaveRequest $leave): RedirectResponse
     {
         $user = $request->user();
         abort_if($leave->tenant_id !== $user->tenant_id, 403);
+        $leave->loadMissing('user');
 
         $validated = $request->validate([
             'decision' => ['required', Rule::in(['approve', 'reject'])],
             'note' => ['nullable', 'string', 'max:255'],
         ]);
 
+        $stageOrder = $leave->status === 'Menunggu Manager' ? 1 : 2;
+        $this->authorizeWorkflowAction($user, 'leave', $leave->workflow_snapshot, $stageOrder, $leave->user);
+
         if ($validated['decision'] === 'reject') {
             abort_unless($user->hasAnyPermission(['leave.approve_l1', 'leave.approve_final']), 403);
-            $leave->update([
-                'status' => 'Ditolak',
-                'final_reviewed_by' => $user->id,
-                'final_reviewed_at' => now(),
-                'final_note' => $validated['note'] ?? null,
-            ]);
+
+            DB::transaction(function () use ($leave, $user, $validated): void {
+                // Restore balance ONLY when deduction was explicitly recorded (strict true; never restore null/false legacy rows)
+                $wasExplicitlyDeducted = $leave->balance_deducted === true;
+                $leave->update([
+                    'status' => 'Ditolak',
+                    'final_reviewed_by' => $user->id,
+                    'final_reviewed_at' => now(),
+                    'final_note' => $validated['note'] ?? null,
+                    'balance_deducted' => false,
+                ]);
+                if ($wasExplicitlyDeducted && $leave->type === 'Cuti Tahunan' && $leave->user) {
+                    $leave->user->update(['annual_leave_quota' => $leave->user->annual_leave_quota + $leave->days_count]);
+                    ActivityNotificationService::audit($user, 'leave.balance_restored', $leave->user->name, "Kuota dikembalikan +{$leave->days_count} hari karena penolakan", 'LeaveRequest', $leave->id);
+                }
+            });
+
             ActivityNotificationService::audit($user, 'leave.rejected', $leave->user->name, $validated['note'] ?? 'Pengajuan cuti ditolak', 'LeaveRequest', $leave->id);
 
             return back()->with('success', "Pengajuan cuti {$leave->user->name} ditolak.");
@@ -83,18 +133,30 @@ class ApprovalCenterController extends Controller
 
         abort_unless($user->hasPermission('leave.approve_final'), 403);
 
-        $leave->update([
-            'status' => 'Disetujui',
-            'final_reviewed_by' => $user->id,
-            'final_reviewed_at' => now(),
-            'final_note' => $validated['note'] ?? null,
-        ]);
-        ActivityNotificationService::audit($user, 'leave.approved_final', $leave->user->name, 'Pengajuan cuti disetujui final', 'LeaveRequest', $leave->id);
-
-        if ($leave->type === 'Cuti Tahunan' && $leave->user) {
-            $newQuota = max(0, $leave->user->annual_leave_quota - $leave->days_count);
-            $leave->user->update(['annual_leave_quota' => $newQuota]);
+        // Idempotent guard: already-approved requests (including legacy rows with null balance_deducted) must never double-deduct
+        if ($leave->status === 'Disetujui') {
+            return back()->with('success', "Cuti {$leave->user->name} sudah berstatus Disetujui (tidak ada pemotongan kuota ganda).");
         }
+
+        DB::transaction(function () use ($leave, $user, $validated): void {
+            $alreadyDeducted = $leave->balance_deducted === true;
+            $shouldDeduct = ! $alreadyDeducted && $leave->type === 'Cuti Tahunan' && $leave->user;
+
+            $leave->update([
+                'status' => 'Disetujui',
+                'final_reviewed_by' => $user->id,
+                'final_reviewed_at' => now(),
+                'final_note' => $validated['note'] ?? null,
+                'balance_deducted' => $alreadyDeducted || $shouldDeduct,
+            ]);
+
+            if ($shouldDeduct) {
+                $newQuota = max(0, $leave->user->annual_leave_quota - $leave->days_count);
+                $leave->user->update(['annual_leave_quota' => $newQuota]);
+            }
+        });
+
+        ActivityNotificationService::audit($user, 'leave.approved_final', $leave->user->name, 'Pengajuan cuti disetujui final', 'LeaveRequest', $leave->id);
 
         return back()->with('success', "Cuti {$leave->user->name} disetujui final & kuota diperbarui.");
     }
@@ -103,13 +165,18 @@ class ApprovalCenterController extends Controller
     {
         $user = $request->user();
         abort_if($overtime->tenant_id !== $user->tenant_id, 403);
+        $overtime->loadMissing('user');
 
         $validated = $request->validate([
             'decision' => ['required', Rule::in(['approve', 'reject'])],
             'note' => ['nullable', 'string', 'max:255'],
         ]);
 
+        $stageOrder = $overtime->status === 'Menunggu Manager' ? 1 : 2;
+        $this->authorizeWorkflowAction($user, 'overtime', $overtime->workflow_snapshot, $stageOrder, $overtime->user);
+
         if ($validated['decision'] === 'reject') {
+            abort_unless($user->hasAnyPermission(['leave.approve_l1', 'leave.approve_final']), 403);
             $overtime->update([
                 'status' => 'Ditolak',
                 'final_reviewed_by' => $user->id,
@@ -121,6 +188,7 @@ class ApprovalCenterController extends Controller
         }
 
         if ($overtime->status === 'Menunggu Manager' && ! $user->hasPermission('leave.approve_final')) {
+            abort_unless($user->hasPermission('leave.approve_l1'), 403);
             $overtime->update([
                 'status' => 'Menunggu HR',
                 'l1_reviewed_by' => $user->id,
@@ -132,6 +200,10 @@ class ApprovalCenterController extends Controller
         }
 
         abort_unless($user->hasPermission('leave.approve_final'), 403);
+
+        if ($overtime->status === 'Disetujui') {
+            return back()->with('success', "Lembur {$overtime->user->name} sudah berstatus Disetujui.");
+        }
 
         $overtime->update([
             'status' => 'Disetujui',
@@ -147,13 +219,18 @@ class ApprovalCenterController extends Controller
     {
         $user = $request->user();
         abort_if($claim->tenant_id !== $user->tenant_id, 403);
+        $claim->loadMissing('user');
 
         $validated = $request->validate([
             'decision' => ['required', Rule::in(['approve', 'reject'])],
             'note' => ['nullable', 'string', 'max:255'],
         ]);
 
+        $stageOrder = $claim->status === 'Menunggu Manager' ? 1 : 2;
+        $this->authorizeWorkflowAction($user, 'claim', $claim->workflow_snapshot, $stageOrder, $claim->user, (int) $claim->amount);
+
         if ($validated['decision'] === 'reject') {
+            abort_unless($user->hasAnyPermission(['claim.approve_l1', 'claim.approve_final']), 403);
             $claim->update([
                 'status' => 'Ditolak',
                 'final_reviewed_by' => $user->id,
@@ -165,6 +242,7 @@ class ApprovalCenterController extends Controller
         }
 
         if ($claim->status === 'Menunggu Manager' && ! $user->hasPermission('claim.approve_final')) {
+            abort_unless($user->hasPermission('claim.approve_l1'), 403);
             $claim->update([
                 'status' => 'Menunggu Finance',
                 'l1_reviewed_by' => $user->id,
@@ -177,6 +255,10 @@ class ApprovalCenterController extends Controller
 
         abort_unless($user->hasPermission('claim.approve_final'), 403);
 
+        if ($claim->status === 'Disetujui') {
+            return back()->with('success', "Klaim {$claim->user->name} sudah berstatus Disetujui.");
+        }
+
         $claim->update([
             'status' => 'Disetujui',
             'final_reviewed_by' => $user->id,
@@ -184,6 +266,6 @@ class ApprovalCenterController extends Controller
             'review_note' => $validated['note'] ?? null,
         ]);
 
-        return back()->with('success', "Klaim {$claim->user->name} disetujui Finance & siap dibayar.");
+        return back()->with('success', "Klaim {$claim->user->name} (Rp ".number_format($claim->amount, 0, ',', '.').') disetujui & masuk antrean pencairan.');
     }
 }

@@ -157,11 +157,11 @@ Route::middleware('auth')->group(function (): void {
         Route::middleware(['module:recruitment', 'permission:recruitment.assist,recruitment.manage'])->group(function (): void {
             Route::get('/recruitment', [RecruitmentV2Controller::class, 'index'])->name('recruitment.index');
             Route::patch('/recruitment/applications/{application}', [RecruitmentV2Controller::class, 'updateStage'])->name('recruitment.applications.stage');
-            Route::post('/recruitment/applications/{application}/validate-onboarding', [RecruitmentV2Controller::class, 'validateOnboarding'])->name('recruitment.applications.validate-onboarding');
+            Route::post('/recruitment/applications/{application}/validate-onboarding', [RecruitmentV2Controller::class, 'validateOnboarding'])->middleware('module:onboarding')->name('recruitment.applications.validate-onboarding');
         });
-        Route::middleware('permission:recruitment.manage')->group(function (): void {
+        Route::middleware(['module:recruitment', 'permission:recruitment.manage'])->group(function (): void {
             Route::post('/recruitment/jobs', [RecruitmentV2Controller::class, 'storeJob'])->name('recruitment.jobs.store');
-            Route::post('/recruitment/applications/{application}/onboard', [RecruitmentV2Controller::class, 'onboard'])->name('recruitment.applications.onboard');
+            Route::post('/recruitment/applications/{application}/onboard', [RecruitmentV2Controller::class, 'onboard'])->middleware('module:onboarding')->name('recruitment.applications.onboard');
         });
 
         // Role, Jabatan & Kewenangan Approval (RBAC v3 — HR Staff diblokir 403)

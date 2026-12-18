@@ -27,6 +27,10 @@ class LeaveRequest extends Model
         'final_reviewed_by',
         'final_reviewed_at',
         'final_note',
+        'workflow_version',
+        'workflow_snapshot',
+        'is_paid',
+        'balance_deducted',
     ];
 
     protected function casts(): array
@@ -37,6 +41,10 @@ class LeaveRequest extends Model
             'days_count' => 'integer',
             'l1_reviewed_at' => 'datetime',
             'final_reviewed_at' => 'datetime',
+            'workflow_version' => 'integer',
+            'workflow_snapshot' => 'array',
+            'is_paid' => 'boolean',
+            'balance_deducted' => 'boolean',
         ];
     }
 
