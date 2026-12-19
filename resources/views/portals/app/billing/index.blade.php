@@ -1,10 +1,12 @@
 @extends('layouts.app')
 
-@section('title', 'Paket & Tagihan SaaS — AEROHR v2')
+@section('title', 'Paket & Tagihan SaaS — AEROHR HRIS')
 
 @section('content')
 @php
+    $assignedPlan = $tenant->subscriptionPlan;
     $currentPlan = $planCatalog[$tenant->plan_slug] ?? $planCatalog['growth'];
+    $planDisplayName = $assignedPlan ? $assignedPlan->name : ('Legacy: ' . $currentPlan['name']);
     $usagePct = $tenant->max_employees > 0 ? min(100, (int) round(($activeEmployees / $tenant->max_employees) * 100)) : 0;
 @endphp
 
@@ -16,7 +18,7 @@
             <p class="text-sm text-[#475569] dark:text-slate-400 mt-0.5">Pantau kuota karyawan aktif, status langganan, konfirmasi transfer, dan cetak Invoice PDF resmi.</p>
         </div>
         <span class="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-[#0066FF]/10 text-[#0066FF] text-xs font-bold self-start">
-            Paket Aktif: {{ $currentPlan['name'] }}
+            Paket Aktif: {{ $planDisplayName }}
         </span>
     </div>
 
@@ -25,7 +27,7 @@
         <div class="aero-card p-5">
             <p class="text-xs font-semibold text-[#475569] dark:text-slate-400">Paket Berlangganan</p>
             <div class="flex items-baseline justify-between mt-1.5">
-                <p class="text-2xl font-extrabold text-[#0066FF] uppercase">{{ $currentPlan['name'] }}</p>
+                <p class="text-2xl font-extrabold text-[#0066FF] uppercase">{{ $planDisplayName }}</p>
                 <span class="text-[11px] font-bold px-2 py-0.5 rounded-full {{ $tenant->is_active ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400' : 'bg-rose-500/10 text-rose-500' }}">
                     {{ $tenant->is_active ? 'Aktif' : 'Suspend' }}
                 </span>

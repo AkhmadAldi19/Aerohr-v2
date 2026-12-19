@@ -1,6 +1,6 @@
 @extends('layouts.guest')
 
-@section('title', 'Masuk — AEROHR v2')
+@section('title', 'Masuk — AEROHR HRIS')
 
 @section('content')
 <div class="min-h-screen flex items-center justify-center p-4 sm:p-6">
@@ -61,9 +61,12 @@
                 </button>
             </div>
 
+            @php $showLocalDemo = app()->environment(['local', 'testing']); @endphp
             <div class="my-8">
-                <h2 class="text-2xl font-bold text-[#0B132B] dark:text-white tracking-tight">Masuk ke AEROHR v2</h2>
-                <p class="text-sm text-[#475569] dark:text-slate-400 mt-1">Gunakan email perusahaan atau klik salah satu akun demo di panel kiri.</p>
+                <h2 class="text-2xl font-bold text-[#0B132B] dark:text-white tracking-tight">Masuk ke AEROHR HRIS</h2>
+                <p class="text-sm text-[#475569] dark:text-slate-400 mt-1">
+                    {{ $showLocalDemo ? 'Gunakan email perusahaan atau klik salah satu akun demo di panel kiri.' : 'Masuk menggunakan email dan kata sandi perusahaan Anda.' }}
+                </p>
 
                 @if ($errors->any())
                     <div class="mt-4 px-4 py-3 rounded-xl bg-rose-500/10 border border-rose-500/25 text-rose-600 dark:text-rose-300 text-xs font-semibold">
@@ -74,14 +77,14 @@
                 <form method="POST" action="{{ route('login.attempt') }}" class="mt-6 space-y-4">
                     @csrf
                     <div>
-                        <label class="block text-xs font-semibold text-[#475569] dark:text-slate-300 mb-1.5">Email</label>
-                        <input type="email" id="loginEmail" name="email" value="{{ old('email', 'owner@nusantara.id') }}" required autofocus
+                        <label for="loginEmail" class="block text-xs font-semibold text-[#475569] dark:text-slate-300 mb-1.5">Email</label>
+                        <input type="email" id="loginEmail" name="email" value="{{ old('email', $showLocalDemo ? 'owner@nusantara.id' : '') }}" required autofocus
                             class="aero-input w-full px-4 py-3 text-sm">
                     </div>
 
                     <div>
-                        <label class="block text-xs font-semibold text-[#475569] dark:text-slate-300 mb-1.5">Kata Sandi</label>
-                        <input type="password" id="loginPassword" name="password" value="password" required
+                        <label for="loginPassword" class="block text-xs font-semibold text-[#475569] dark:text-slate-300 mb-1.5">Kata Sandi</label>
+                        <input type="password" id="loginPassword" name="password" value="{{ $showLocalDemo ? 'password' : '' }}" required
                             class="aero-input w-full px-4 py-3 text-sm">
                     </div>
 

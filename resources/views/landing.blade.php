@@ -1,6 +1,6 @@
 @extends('layouts.guest')
 
-@section('title', 'AEROHR v2 — Platform HRIS & Ruang Kerja Adaptif')
+@section('title', 'AEROHR HRIS — Platform HRIS & Ruang Kerja Adaptif')
 
 @section('content')
 <div class="min-h-screen flex flex-col">
@@ -32,7 +32,7 @@
             <div class="lg:col-span-7 space-y-6">
                 <span class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#FFA000]/15 text-[#FFA000] text-xs font-semibold tracking-wide">
                     <span class="w-2 h-2 rounded-full bg-[#FFA000]"></span>
-                    AEROHR v2 • Seamless Hiring, Effortless Managing
+                    AEROHR HRIS • Seamless Hiring, Effortless Managing
                 </span>
 
                 <h1 class="text-4xl sm:text-5xl lg:text-[56px] font-extrabold tracking-[-0.02em] leading-[1.12] text-[#0B132B] dark:text-white">
@@ -40,12 +40,12 @@
                 </h1>
 
                 <p class="text-base sm:text-lg text-[#475569] dark:text-slate-400 max-w-2xl leading-relaxed">
-                    Satu platform terpadu dengan <strong>7 Role RBAC yang jelas</strong> — Owner, HR Manager, Finance &amp; Payroll, Manager/Mandor, Karyawan, hingga Pelamar — lengkap dengan mode kerja fleksibel untuk perkantoran maupun pabrik.
+                    Satu platform multi-tenant terpadu dengan <strong>10 Role RBAC yang jelas</strong> — Superadmin, Owner, HR Manager, HR Staff, Finance &amp; Payroll, Manager Kantor, Mandor Pabrik, Karyawan Kantor, Operator Pabrik, hingga Pelamar — fleksibel untuk perkantoran maupun pabrik.
                 </p>
 
                 <div class="flex flex-wrap items-center gap-3 pt-2">
                     <a href="{{ route('login') }}" class="px-6 py-3.5 rounded-xl bg-[#0066FF] hover:bg-[#0052CC] text-white text-sm font-semibold shadow-lg shadow-[#0066FF]/25 transition">
-                        Coba Demo 7 Role &rarr;
+                        Masuk ke AEROHR HRIS &rarr;
                     </a>
                     <a href="{{ route('register') }}" class="px-6 py-3.5 rounded-xl bg-white dark:bg-[#0B132B] border border-slate-200 dark:border-slate-700 text-[#0B132B] dark:text-white text-sm font-semibold hover:border-[#0066FF] transition">
                         Daftarkan Perusahaan
@@ -54,17 +54,17 @@
             </div>
 
             <div class="lg:col-span-5">
-                <div class="aero-card p-6 space-y-4 shadow-xl shadow-[#0066FF]/5">
-                    <p class="text-xs font-bold uppercase tracking-wider text-[#0066FF] dark:text-[#FFA000]">Arsitektur 7 Role AEROHR v2</p>
-                    <div class="space-y-2.5 text-xs">
+                <div class="aero-card p-6 space-y-3 shadow-xl shadow-[#0066FF]/5">
+                    <p class="text-xs font-bold uppercase tracking-wider text-[#0066FF] dark:text-[#FFA000]">Arsitektur 10 Role AEROHR HRIS</p>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-1 gap-2 text-xs">
                         @foreach ([
-                            ['Superadmin Platform', 'Kelola Multi-Tenant, Paket SaaS, & Tagihan', 'bg-indigo-500'],
-                            ['Owner / Direktur', 'Executive Dashboard, RBAC, Approval Final Payroll', 'bg-purple-500'],
-                            ['HR Manager', 'Karyawan, Absensi/Shift, Cuti L2, Rekrutmen AI', 'bg-[#0066FF]'],
-                            ['Finance & Payroll', 'Draft & Bayar Gaji, Slip PDF, Approval Klaim', 'bg-emerald-500'],
-                            ['Manager / Mandor', 'Approval L1, Ruang Kerja Kantor / Shift Pabrik', 'bg-[#FFA000]'],
-                            ['Karyawan (ESS)', 'Absen GPS, Jadwal Shift, Cuti/Klaim, Slip Gaji', 'bg-slate-500'],
-                            ['Pelamar Kerja', 'Portal Karir, Lamar 1-Klik, Status Real-time', 'bg-sky-500'],
+                            ['Superadmin Platform', 'Kelola Multi-Tenant, Paket SaaS, & Pengaturan Platform', 'bg-indigo-500'],
+                            ['Owner / Direktur', 'Executive Dashboard, Organisasi, Approval Final', 'bg-purple-500'],
+                            ['HR Manager & HR Staff', 'Karyawan, Absensi, Rekrutmen, & Operasional Harian HR', 'bg-[#0066FF]'],
+                            ['Finance & Payroll', 'Payroll Groups Multi-Frekuensi, Klaim, & Slip Gaji', 'bg-emerald-500'],
+                            ['Manager Kantor & Mandor Pabrik', 'Tugas/Proyek Kantor & Shift/K3/Handover Pabrik', 'bg-[#FFA000]'],
+                            ['Karyawan Kantor & Operator Pabrik', 'ESS Kantor & Checklist Mobile-First Pabrik', 'bg-slate-500'],
+                            ['Pelamar Kerja', 'Portal Karier, Status Lamaran, & Jadwal Interview', 'bg-sky-500'],
                         ] as [$rName, $rDesc, $dot])
                             <div class="flex items-start gap-3 p-3 rounded-xl bg-[#F0F5FF]/70 dark:bg-[#111C3A]">
                                 <span class="w-2.5 h-2.5 rounded-full {{ $dot }} mt-1 shrink-0"></span>

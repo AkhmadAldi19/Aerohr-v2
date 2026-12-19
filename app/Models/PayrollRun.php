@@ -88,4 +88,9 @@ class PayrollRun extends Model
     {
         return $this->belongsTo(User::class, 'reopened_by');
     }
+
+    public function payrollGroup(): BelongsTo
+    {
+        return $this->belongsTo(PayrollGroup::class, 'payroll_group_id');
+    }
 }

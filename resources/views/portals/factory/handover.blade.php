@@ -42,7 +42,7 @@
                 <input type="text" name="operator_notes" placeholder="Catatan operator (opsional)" class="aero-input px-3 py-2.5">
                 <input type="text" name="supervisor_notes" placeholder="Catatan mandor (opsional)" class="aero-input px-3 py-2.5">
             </div>
-            <button type="submit" class="w-full py-3 rounded-xl bg-[#0066FF] hover:bg-[#0052CC] text-white font-bold cursor-pointer">
+            <button type="submit" class="w-full min-h-[44px] py-3 rounded-xl aero-btn-primary text-sm font-bold cursor-pointer">
                 Kirim Handover ke Shift Berikutnya
             </button>
         </form>
@@ -60,9 +60,9 @@
                         </p>
                         <p class="text-[11px] text-slate-400">Diserahkan oleh {{ $h->creator?->name }} @if($h->receiver) &bull; Diterima oleh {{ $h->receiver->name }} ({{ $h->received_at?->format('H:i') }}) @endif</p>
                     </div>
-                    <span class="px-2.5 py-1 rounded-full font-bold text-[11px] {{ $h->status === 'Diterima Shift Berikutnya' ? 'bg-emerald-500/15 text-emerald-600' : 'bg-amber-500/15 text-amber-600' }}">
-                        {{ $h->status }}
-                    </span>
+                    <x-ui.badge :tone="$h->status === 'Diterima Shift Berikutnya' ? 'success' : 'warning'">
+                        {{ $h->status === 'Diterima Shift Berikutnya' ? 'Diterima Shift Berikutnya (Acknowledged)' : 'Menunggu Konfirmasi Shift Berikutnya' }}
+                    </x-ui.badge>
                 </div>
                 <p><strong>Selesai:</strong> {{ $h->completed_summary }}</p>
                 @if ($h->pending_tasks) <p><strong>Dilanjutkan:</strong> {{ $h->pending_tasks }}</p> @endif
@@ -76,14 +76,14 @@
                 @if ($h->status !== 'Diterima Shift Berikutnya')
                     <form method="POST" action="{{ route('factory.handover.ack', $h) }}" class="pt-2">
                         @csrf @method('PATCH')
-                        <button type="submit" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold cursor-pointer">
+                        <button type="submit" class="min-h-[44px] px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold cursor-pointer">
                             ✓ Konfirmasi Terima Handover Shift
                         </button>
                     </form>
                 @endif
             </div>
         @empty
-            <div class="aero-card p-8 text-center text-xs text-slate-400">Belum ada riwayat handover shift.</div>
+            <x-ui.empty-state title="Belum Ada Riwayat Handover Shift" description="Gunakan formulir di atas untuk meneruskan progres produksi, kondisi mesin, dan kendala terbuka ke shift berikutnya." />
         @endforelse
     </div>
 </div>

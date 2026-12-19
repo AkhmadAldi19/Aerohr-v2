@@ -132,6 +132,7 @@ Route::middleware('auth')->group(function (): void {
         // Finance & Payroll (Alur 13 Langkah: Formula -> Generate -> Validasi HR -> Rekonsiliasi -> Approval & Kunci -> Transfer/Gagal -> Slip)
         Route::middleware(['module:payroll', 'permission:payroll.view,payroll.manage,payroll.approve_final'])->group(function (): void {
             Route::get('/payroll', [PayrollV2Controller::class, 'index'])->name('payroll.index');
+            Route::get('/payroll/groups/{payrollGroup}/preview', [PayrollV2Controller::class, 'previewGroupPeriods'])->name('payroll.groups.preview');
             Route::get('/payroll/{payrollRun}/export-csv', [PayrollV2Controller::class, 'exportCsv'])->name('payroll.export-csv');
             Route::get('/payroll/{payrollRun}/reconcile', [PayrollV2Controller::class, 'reconcile'])->name('payroll.reconcile');
         });
@@ -146,8 +147,11 @@ Route::middleware('auth')->group(function (): void {
         Route::middleware('permission:payroll.approve_final')->group(function (): void {
             Route::post('/payroll/{payrollRun}/owner-review', [PayrollV2Controller::class, 'ownerReview'])->name('payroll.owner-review');
         });
-        Route::middleware('permission:payroll.manage,payroll.approve_final')->group(function (): void {
+        Route::middleware(['module:payroll', 'permission:payroll.manage,payroll.approve_final'])->group(function (): void {
             Route::post('/payroll/config', [PayrollV2Controller::class, 'updateConfig'])->name('payroll.config.update');
+            Route::post('/payroll/groups', [PayrollV2Controller::class, 'storeGroup'])->name('payroll.groups.store');
+            Route::patch('/payroll/groups/{payrollGroup}', [PayrollV2Controller::class, 'updateGroup'])->name('payroll.groups.update');
+            Route::post('/payroll/groups/assign', [PayrollV2Controller::class, 'assignGroupEmployee'])->name('payroll.groups.assign');
             Route::post('/payroll/{payrollRun}/reopen', [PayrollV2Controller::class, 'reopen'])->name('payroll.reopen');
             Route::patch('/payroll/items/{payrollItem}/transfer', [PayrollV2Controller::class, 'recordTransfer'])->name('payroll.items.transfer');
             Route::post('/payroll/{payrollRun}/pay', [PayrollV2Controller::class, 'pay'])->name('payroll.pay');
@@ -208,6 +212,11 @@ Route::middleware('auth')->group(function (): void {
             Route::get('/billing/{invoice}/print', [BillingV2Controller::class, 'printInvoice'])->name('billing.print');
         });
     });
+
+    // Development-only internal Design System showcase (strictly disabled outside local environment)
+    if (app()->environment('local')) {
+        Route::get('/dev/ui-kit', fn () => view('dev.ui-kit'))->name('dev.ui-kit');
+    }
 
     // Hub Komunikasi & Laporan Divisi (Isolasi Tenant Ketat + Module Entitlement)
     Route::middleware(['account:company', 'tenant.isolated', 'module:division_reporting'])->prefix('hub')->name('hub.')->group(function (): void {

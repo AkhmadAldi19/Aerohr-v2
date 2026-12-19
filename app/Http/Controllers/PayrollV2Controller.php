@@ -8,6 +8,7 @@ use App\Models\LeaveRequest;
 use App\Models\OvertimeRequest;
 use App\Models\PayrollConfig;
 use App\Models\PayrollGroup;
+use App\Models\PayrollGroupAssignment;
 use App\Models\PayrollItem;
 use App\Models\PayrollRun;
 use App\Models\User;
@@ -47,6 +48,32 @@ class PayrollV2Controller extends Controller
         $config = PayrollConfig::forTenant($tenant->id);
         $approvers = ApprovalWorkflowService::resolveApprovers($tenant->id, 'payroll', 1, null, (int) ($run?->total_net ?? 0));
 
+        $defaultGroup = PayrollGroup::defaultForTenant($tenant->id);
+        $payrollGroups = PayrollGroup::query()
+            ->where('tenant_id', $tenant->id)
+            ->withCount(['assignments as active_assignments_count' => fn ($q) => $q->where('is_primary', true)->whereNull('effective_end_date')])
+            ->orderByDesc('is_default')
+            ->orderBy('name')
+            ->get();
+
+        $selectedGroupId = (int) $request->query('payroll_group_id', $defaultGroup->id);
+        $selectedGroup = $payrollGroups->firstWhere('id', $selectedGroupId) ?? $defaultGroup;
+
+        $employeesList = User::query()
+            ->where('tenant_id', $tenant->id)
+            ->where('account_type', 'company')
+            ->where('is_active', true)
+            ->orderBy('name')
+            ->get(['id', 'name', 'employee_code', 'salary_basis']);
+
+        $recentAssignments = PayrollGroupAssignment::query()
+            ->with(['user:id,name,employee_code,salary_basis', 'payrollGroup:id,name,payroll_frequency'])
+            ->where('tenant_id', $tenant->id)
+            ->where('is_primary', true)
+            ->orderByDesc('effective_start_date')
+            ->take(20)
+            ->get();
+
         return view('portals.app.payroll.index', [
             'user' => $user,
             'tenant' => $tenant,
@@ -55,6 +82,10 @@ class PayrollV2Controller extends Controller
             'history' => $history,
             'config' => $config,
             'approvers' => $approvers,
+            'payrollGroups' => $payrollGroups,
+            'selectedGroup' => $selectedGroup,
+            'employeesList' => $employeesList,
+            'recentAssignments' => $recentAssignments,
         ]);
     }
 
@@ -646,6 +677,194 @@ class PayrollV2Controller extends Controller
         ]);
     }
 
+    public function storeGroup(Request $request): RedirectResponse
+    {
+        $user = $request->user();
+        $tenant = $user->tenant;
+        abort_unless($user->hasAnyPermission(['payroll.manage', 'payroll.approve_final']), 403);
+
+        $validated = $request->validate([
+            'name' => ['required', 'string', 'max:120'],
+            'code' => ['required', 'string', 'max:40', 'regex:/^[a-z0-9\-_]+$/i'],
+            'description' => ['nullable', 'string', 'max:255'],
+            'payroll_frequency' => ['required', Rule::in(['weekly', 'biweekly', 'semi_monthly', 'monthly'])],
+            'salary_basis_policy' => ['required', Rule::in(['monthly', 'daily', 'hourly', 'mixed'])],
+            'cycle_anchor_date' => ['nullable', 'date'],
+            'cutoff_mode' => ['nullable', Rule::in(['calendar_month', 'cutoff_day'])],
+            'cutoff_day' => ['nullable', 'integer', 'min:1', 'max:31'],
+            'semi_monthly_first_end_day' => ['nullable', 'integer', 'min:10', 'max:20'],
+            'payment_schedule_type' => ['required', Rule::in(['fixed_day', 'fixed_weekday', 'period_end', 'days_after_period_end', 'working_days_after_period_end'])],
+            'payment_day_value' => ['nullable', 'integer', 'min:0', 'max:31'],
+            'payment_weekday' => ['nullable', 'integer', 'min:1', 'max:7'],
+            'weekend_adjustment' => ['required', Rule::in(['previous_working_day', 'next_working_day', 'none'])],
+            'holiday_adjustment' => ['required', Rule::in(['previous_working_day', 'next_working_day', 'none'])],
+            'proration_mode' => ['nullable', Rule::in(['calendar_days', 'working_days', 'none'])],
+            'rounding_unit' => ['nullable', Rule::in([1, 100, 500, 1000])],
+            'effective_date' => ['nullable', 'date'],
+        ]);
+
+        $code = strtolower(trim($validated['code']));
+        $exists = PayrollGroup::query()->where('tenant_id', $tenant->id)->where('code', $code)->exists();
+        if ($exists) {
+            return back()->withErrors(['code' => "Kode Payroll Group '{$code}' sudah digunakan di perusahaan ini."]);
+        }
+
+        $group = PayrollGroup::query()->create([
+            'tenant_id' => $tenant->id,
+            'name' => $validated['name'],
+            'code' => $code,
+            'description' => $validated['description'] ?? null,
+            'payroll_frequency' => $validated['payroll_frequency'],
+            'salary_basis_policy' => $validated['salary_basis_policy'],
+            'cycle_anchor_date' => $validated['cycle_anchor_date'] ?? now()->startOfYear()->toDateString(),
+            'cutoff_mode' => $validated['cutoff_mode'] ?? 'calendar_month',
+            'cutoff_day' => (int) ($validated['cutoff_day'] ?? 31),
+            'semi_monthly_first_end_day' => (int) ($validated['semi_monthly_first_end_day'] ?? 15),
+            'payment_schedule_type' => $validated['payment_schedule_type'],
+            'payment_day_value' => (int) ($validated['payment_day_value'] ?? 28),
+            'payment_weekday' => isset($validated['payment_weekday']) ? (int) $validated['payment_weekday'] : 5,
+            'weekend_adjustment' => $validated['weekend_adjustment'],
+            'holiday_adjustment' => $validated['holiday_adjustment'],
+            'proration_mode' => $validated['proration_mode'] ?? 'calendar_days',
+            'rounding_unit' => (int) ($validated['rounding_unit'] ?? 100),
+            'effective_date' => $validated['effective_date'] ?? now()->toDateString(),
+            'is_default' => false,
+            'is_active' => true,
+        ]);
+
+        ActivityNotificationService::audit($user, 'payroll.group_created', $group->name, "Frekuensi: {$group->payroll_frequency} | Basis: {$group->salary_basis_policy}", 'PayrollGroup', $group->id);
+
+        return redirect()->route('app.payroll.index', ['payroll_group_id' => $group->id])
+            ->with('success', "Payroll Group '{$group->name}' ({$group->payroll_frequency}) berhasil dibuat & tercatat di Audit Log.");
+    }
+
+    public function updateGroup(Request $request, PayrollGroup $payrollGroup): RedirectResponse
+    {
+        $user = $request->user();
+        abort_if($payrollGroup->tenant_id !== $user->tenant_id, 403);
+        abort_unless($user->hasAnyPermission(['payroll.manage', 'payroll.approve_final']), 403);
+
+        $validated = $request->validate([
+            'name' => ['sometimes', 'required', 'string', 'max:120'],
+            'is_active' => ['sometimes', 'boolean'],
+            'cutoff_mode' => ['sometimes', Rule::in(['calendar_month', 'cutoff_day'])],
+            'cutoff_day' => ['sometimes', 'integer', 'min:1', 'max:31'],
+            'payment_schedule_type' => ['sometimes', Rule::in(['fixed_day', 'fixed_weekday', 'period_end', 'days_after_period_end', 'working_days_after_period_end'])],
+            'payment_day_value' => ['sometimes', 'integer', 'min:0', 'max:31'],
+        ]);
+
+        if (array_key_exists('is_active', $validated) && ! $validated['is_active'] && $payrollGroup->is_default) {
+            return back()->withErrors(['payroll_group' => 'Default Payroll Group tidak dapat dinonaktifkan.']);
+        }
+
+        $payrollGroup->update($validated);
+        ActivityNotificationService::audit($user, 'payroll.group_updated', $payrollGroup->name, 'Konfigurasi Payroll Group diperbarui', 'PayrollGroup', $payrollGroup->id);
+
+        return back()->with('success', "Payroll Group '{$payrollGroup->name}' berhasil diperbarui.");
+    }
+
+    /**
+     * Read-only server-side 6-period preview using authoritative PayrollPeriodService + PayrollPaymentScheduleService.
+     * NEVER creates or mutates financial transactions.
+     */
+    public function previewGroupPeriods(Request $request, PayrollGroup $payrollGroup): JsonResponse
+    {
+        $user = $request->user();
+        abort_if($payrollGroup->tenant_id !== $user->tenant_id, 403);
+        abort_unless($user->hasAnyPermission(['payroll.view', 'payroll.manage', 'payroll.approve_final']), 403);
+
+        $freq = $payrollGroup->payroll_frequency ?: 'monthly';
+        $periods = [];
+        $today = now()->startOfDay();
+
+        if (in_array($freq, ['weekly', 'biweekly'], true)) {
+            $anchor = $payrollGroup->cycle_anchor_date
+                ? Carbon::parse($payrollGroup->cycle_anchor_date)->startOfDay()
+                : $today->copy()->startOfYear();
+            $cycleDays = $freq === 'weekly' ? 7 : 14;
+            $raw = PayrollPeriodService::generateCyclePeriods(
+                $freq,
+                $anchor->toDateString(),
+                $today->toDateString(),
+                $today->copy()->addDays($cycleDays * 6)->toDateString()
+            );
+            foreach (array_slice($raw, 0, 6) as $row) {
+                $payDate = PayrollPaymentScheduleService::resolvePaymentDate($payrollGroup, $row['start'], $row['end']);
+                $periods[] = [
+                    'period_code' => $row['period_code'],
+                    'start' => $row['start']->toDateString(),
+                    'end' => $row['end']->toDateString(),
+                    'payment_date' => $payDate->toDateString(),
+                    'frequency' => $freq,
+                ];
+            }
+        } elseif ($freq === 'semi_monthly') {
+            $splitDay = (int) ($payrollGroup->semi_monthly_first_end_day ?? 15);
+            for ($m = 0; $m < 3; $m++) {
+                $ym = $today->copy()->startOfMonth()->addMonths($m)->format('Y-m');
+                foreach (PayrollPeriodService::resolveSemiMonthlyPeriods($ym, $splitDay) as $row) {
+                    $payDate = PayrollPaymentScheduleService::resolvePaymentDate($payrollGroup, $row['start'], $row['end']);
+                    $periods[] = [
+                        'period_code' => $row['period_code'],
+                        'start' => $row['start']->toDateString(),
+                        'end' => $row['end']->toDateString(),
+                        'payment_date' => $payDate->toDateString(),
+                        'frequency' => $freq,
+                    ];
+                }
+            }
+        } else {
+            $mode = $payrollGroup->cutoff_mode ?: 'calendar_month';
+            $cutoffDay = (int) ($payrollGroup->cutoff_day ?? 31);
+            for ($m = 0; $m < 6; $m++) {
+                $ym = $today->copy()->startOfMonth()->addMonths($m)->format('Y-m');
+                $win = PayrollPeriodService::resolveMonthlyPeriod($ym, $mode, $cutoffDay);
+                $payDate = PayrollPaymentScheduleService::resolvePaymentDate($payrollGroup, $win['start'], $win['end']);
+                $periods[] = [
+                    'period_code' => $ym,
+                    'start' => $win['start']->toDateString(),
+                    'end' => $win['end']->toDateString(),
+                    'payment_date' => $payDate->toDateString(),
+                    'frequency' => $freq,
+                ];
+            }
+        }
+
+        $compatMonthly = PayrollGroupService::validateCompensationCompatibility('monthly', $freq);
+
+        return response()->json([
+            'group_id' => $payrollGroup->id,
+            'group_name' => $payrollGroup->name,
+            'frequency' => $freq,
+            'salary_basis_policy' => $payrollGroup->salary_basis_policy,
+            'monthly_salary_compatible' => $compatMonthly['allowed'],
+            'warning' => $compatMonthly['reason'],
+            'periods' => $periods,
+        ]);
+    }
+
+    public function assignGroupEmployee(Request $request): RedirectResponse
+    {
+        $user = $request->user();
+        $tenant = $user->tenant;
+        abort_unless($user->hasAnyPermission(['payroll.manage', 'payroll.approve_final']), 403);
+
+        $validated = $request->validate([
+            'payroll_group_id' => ['required', 'integer'],
+            'user_id' => ['required', 'integer'],
+            'effective_start_date' => ['required', 'date'],
+            'notes' => ['nullable', 'string', 'max:255'],
+        ]);
+
+        $group = PayrollGroup::query()->where('tenant_id', $tenant->id)->findOrFail($validated['payroll_group_id']);
+        $employee = User::query()->where('tenant_id', $tenant->id)->where('account_type', 'company')->findOrFail($validated['user_id']);
+
+        PayrollGroupService::assignEmployee($group, $employee, $validated['effective_start_date'], $user->id, $validated['notes'] ?? null);
+        ActivityNotificationService::audit($user, 'payroll.group_assigned', $employee->name, "Ditugaskan ke grup '{$group->name}' efektif {$validated['effective_start_date']}", 'PayrollGroup', $group->id);
+
+        return back()->with('success', "{$employee->name} berhasil ditugaskan ke Payroll Group '{$group->name}' mulai {$validated['effective_start_date']}.");
+    }
+
     public function essPayslipShow(Request $request, PayrollItem $payrollItem): View
     {
         $user = $request->user();
@@ -654,11 +873,12 @@ class PayrollV2Controller extends Controller
 
         abort_unless($payrollItem->user_id === $user->id || $isOwnerOrFinance, 403);
 
-        $payrollItem->load(['run.tenant', 'user.department']);
+        $payrollItem->load(['run.tenant', 'run.payrollGroup', 'user.department']);
 
         return view('portals.ess.payslips.show', [
             'item' => $payrollItem,
             'tenant' => $payrollItem->run->tenant,
+            'config' => PayrollConfig::forTenant($payrollItem->tenant_id),
         ]);
     }
 }

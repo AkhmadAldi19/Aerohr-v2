@@ -16,8 +16,8 @@ class AeroV2FoundationTest extends TestCase
         $this->seed(DatabaseSeeder::class);
 
         // Landing & Login pages render cleanly
-        $this->get('/')->assertOk()->assertSee('AEROHR v2');
-        $this->get('/login')->assertOk()->assertSee('Masuk ke AEROHR v2');
+        $this->get('/')->assertOk()->assertSee('AEROHR HRIS');
+        $this->get('/login')->assertOk()->assertSee('Masuk ke AEROHR HRIS');
 
         // 1. Owner can access /app and /app/roles
         $owner = User::where('email', 'owner@nusantara.id')->firstOrFail();

@@ -8,11 +8,11 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 /* =========================================================================
-   AEROHR v2 — Official Brand Typography & Color System
-   Font: Plus Jakarta Sans (300–800)
-   Palette: Primary Blue #0066FF | Accent Orange #FFA000 | Deep Slate #0B132B
-            Slate Gray #475569 | Cool Tint #F0F5FF | Pure White #FFFFFF
-   Style: Minimalist Modern (Shodai-inspired) + Dual-Theme (Light & Dark)
+   AEROHR HRIS v3 — Enterprise Design System & Semantic Token Architecture
+   Direction: Modern Enterprise SaaS — Clean, Professional & Industrial Friendly
+   Font: Plus Jakarta Sans (300–800) with tabular numerals for payroll/metrics
+   Fallback Brand Palette: Primary #0066FF | Accent #FFA000 | Deep Slate #0B132B
+   Semantic Status Colors are locked and NEVER overridden by tenant branding.
    ========================================================================= */
 
 @theme {
@@ -26,53 +26,318 @@
 }
 
 :root {
-    --bg-canvas: #F0F5FF;
+    /* Surfaces & Neutrals (Light) */
+    --bg-canvas: #F4F7FB;
     --bg-surface: #FFFFFF;
+    --bg-surface-elevated: #FFFFFF;
     --bg-surface-muted: #F8FAFC;
-    --text-primary: #0B132B;
-    --text-secondary: #475569;
     --border-subtle: #E2E8F0;
+    --border-strong: #CBD5E1;
+    --divider-color: #EEF2F6;
+
+    /* Typography */
+    --text-primary: #0F172A;
+    --text-secondary: #475569;
+    --text-muted: #64748B;
+    --text-disabled: #94A3B8;
+
+    /* Tenant-Overridable Brand Tokens (Safe AEROHR Fallbacks) */
     --brand-primary: #0066FF;
+    --brand-primary-hover: #0052CC;
+    --brand-primary-active: #0041A8;
     --brand-accent: #FFA000;
+    --focus-ring: rgba(0, 102, 255, 0.22);
+
+    /* Locked Semantic Status Tokens (Never overridden by tenant branding) */
+    --status-success-bg: #ECFDF5;
+    --status-success-text: #047857;
+    --status-success-border: #A7F3D0;
+    --status-warning-bg: #FFFBEB;
+    --status-warning-text: #B45309;
+    --status-warning-border: #FDE68A;
+    --status-danger-bg: #FEF2F2;
+    --status-danger-text: #B91C1C;
+    --status-danger-border: #FECACA;
+    --status-info-bg: #EFF6FF;
+    --status-info-text: #1D4ED8;
+    --status-info-border: #BFDBFE;
+
+    /* Component Geometry & Elevation */
+    --radius-sm: 8px;
+    --radius-md: 12px;
+    --radius-lg: 14px;
+    --shadow-card: 0 1px 2px rgba(15, 23, 42, 0.04);
+    --shadow-elevated: 0 8px 24px -6px rgba(15, 23, 42, 0.12);
+    --control-height: 40px;
+    --control-height-touch: 44px;
+    --z-topbar: 30;
+    --z-backdrop: 40;
+    --z-sidebar: 50;
+    --z-modal: 60;
+    --z-toast: 70;
 }
 
 .dark {
+    /* Surfaces & Neutrals (Dark) */
     --bg-canvas: #070B18;
-    --bg-surface: #0B132B;
-    --bg-surface-muted: #111C3A;
-    --text-primary: #F8FAFC;
-    --text-secondary: #94A3B8;
+    --bg-surface: #0D1528;
+    --bg-surface-elevated: #131F3A;
+    --bg-surface-muted: #111C35;
     --border-subtle: #1E293B;
-    --brand-primary: #0066FF;
-    --brand-accent: #FFA000;
+    --border-strong: #334155;
+    --divider-color: #1A2540;
+
+    /* Typography */
+    --text-primary: #F8FAFC;
+    --text-secondary: #CBD5E1;
+    --text-muted: #94A3B8;
+    --text-disabled: #64748B;
+
+    /* Focus Ring */
+    --focus-ring: rgba(59, 130, 246, 0.35);
+
+    /* Locked Semantic Status Tokens (Dark AA Contrast) */
+    --status-success-bg: rgba(16, 185, 129, 0.14);
+    --status-success-text: #6EE7B7;
+    --status-success-border: rgba(16, 185, 129, 0.32);
+    --status-warning-bg: rgba(245, 158, 11, 0.14);
+    --status-warning-text: #FCD34D;
+    --status-warning-border: rgba(245, 158, 11, 0.32);
+    --status-danger-bg: rgba(239, 68, 68, 0.14);
+    --status-danger-text: #FCA5A5;
+    --status-danger-border: rgba(239, 68, 68, 0.32);
+    --status-info-bg: rgba(59, 130, 246, 0.14);
+    --status-info-text: #93C5FD;
+    --status-info-border: rgba(59, 130, 246, 0.32);
+
+    --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.25);
+    --shadow-elevated: 0 10px 28px -6px rgba(0, 0, 0, 0.45);
 }
 
 html {
-    font-family: 'Plus Jakarta Sans', ui-sans-serif, system-ui, sans-serif;
+    font-family: 'Plus Jakarta Sans', ui-sans-serif, system-ui, -apple-system, sans-serif;
     scroll-behavior: smooth;
+    color: var(--text-primary);
+    background-color: var(--bg-canvas);
 }
 
 body {
-    transition: background-color 200ms ease, color 200ms ease;
+    background-color: var(--bg-canvas);
+    color: var(--text-primary);
+    transition: background-color 180ms ease, color 180ms ease;
 }
 
-/* Minimalist subtle surface utilities */
+/* Accessible visible keyboard focus */
+:is(a, button, input, select, textarea, summary, [tabindex]):focus-visible {
+    outline: 2px solid var(--brand-primary);
+    outline-offset: 2px;
+    box-shadow: 0 0 0 4px var(--focus-ring);
+}
+
+/* Enterprise Surface & Control Utilities */
 .aero-card {
     background-color: var(--bg-surface);
     border: 1px solid var(--border-subtle);
-    border-radius: 16px;
+    border-radius: var(--radius-lg);
+    box-shadow: var(--shadow-card);
 }
 
 .aero-input {
     background-color: var(--bg-surface-muted);
     border: 1px solid var(--border-subtle);
     color: var(--text-primary);
-    border-radius: 12px;
-    transition: border-color 150ms ease, box-shadow 150ms ease;
+    border-radius: var(--radius-md);
+    min-height: 38px;
+    transition: border-color 150ms ease, box-shadow 150ms ease, background-color 150ms ease;
 }
 
 .aero-input:focus {
     outline: none;
-    border-color: #0066FF;
-    box-shadow: 0 0 0 3px rgba(0, 102, 255, 0.14);
+    border-color: var(--brand-primary);
+    box-shadow: 0 0 0 3px var(--focus-ring);
+}
+
+.aero-input:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+}
+
+.aero-btn-primary {
+    background-color: var(--brand-primary);
+    color: #FFFFFF;
+    border-radius: var(--radius-md);
+    font-weight: 600;
+    transition: filter 150ms ease, transform 120ms ease;
+}
+.aero-btn-primary:hover {
+    filter: brightness(0.92);
+}
+
+.aero-btn-secondary {
+    background-color: var(--bg-surface-muted);
+    color: var(--text-primary);
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-md);
+    font-weight: 600;
+    transition: border-color 150ms ease, background-color 150ms ease;
+}
+.aero-btn-secondary:hover {
+    border-color: var(--brand-primary);
+}
+
+.aero-table-wrap {
+    width: 100%;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+}
+
+.aero-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.78rem;
+}
+
+.aero-table thead th {
+    text-align: left;
+    font-size: 0.68rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--text-muted);
+    padding: 0.75rem 1rem;
+    border-bottom: 1px solid var(--border-subtle);
+    background-color: var(--bg-surface-muted);
+    white-space: nowrap;
+}
+
+.aero-table tbody td {
+    padding: 0.75rem 1rem;
+    border-bottom: 1px solid var(--divider-color);
+    vertical-align: middle;
+}
+
+.aero-table tbody tr:hover {
+    background-color: var(--bg-surface-muted);
+}
+
+/* Semantic Status Badges (Locked Contrast) */
+.aero-badge-success { background-color: var(--status-success-bg); color: var(--status-success-text); border: 1px solid var(--status-success-border); }
+.aero-badge-warning { background-color: var(--status-warning-bg); color: var(--status-warning-text); border: 1px solid var(--status-warning-border); }
+.aero-badge-danger  { background-color: var(--status-danger-bg);  color: var(--status-danger-text);  border: 1px solid var(--status-danger-border); }
+.aero-badge-info    { background-color: var(--status-info-bg);    color: var(--status-info-text);    border: 1px solid var(--status-info-border); }
+
+.aero-num {
+    font-variant-numeric: tabular-nums;
+}
+
+/* Skip link for keyboard accessibility */
+.aero-skip-link {
+    position: absolute;
+    left: -9999px;
+    top: 0;
+    z-index: 100;
+    padding: 0.6rem 1rem;
+    background: var(--brand-primary);
+    color: #fff;
+    font-weight: 700;
+    font-size: 0.75rem;
+    border-radius: 0 0 10px 0;
+}
+.aero-skip-link:focus {
+    left: 0;
+}
+
+/* Desktop Collapsible Sidebar (SID.3 — strictly >=1024px so mobile operator flow is untouched) */
+@media (min-width: 1024px) {
+    #v2Sidebar {
+        width: 252px;
+        transition: width 200ms ease, transform 200ms ease;
+    }
+    #v2ContentShell {
+        padding-left: 252px;
+        transition: padding-left 200ms ease;
+    }
+    html.aero-sidebar-collapsed #v2Sidebar {
+        width: 76px;
+        overflow: visible;
+    }
+    html.aero-sidebar-collapsed #v2ContentShell {
+        padding-left: 76px;
+    }
+    html.aero-sidebar-collapsed #v2Sidebar nav {
+        overflow: visible;
+    }
+    html.aero-sidebar-collapsed .aero-nav-label,
+    html.aero-sidebar-collapsed .aero-nav-heading,
+    html.aero-sidebar-collapsed .aero-nav-badge,
+    html.aero-sidebar-collapsed .aero-sidebar-brand-text,
+    html.aero-sidebar-collapsed .aero-sidebar-mode-switch,
+    html.aero-sidebar-collapsed .aero-sidebar-footer-text {
+        display: none;
+    }
+    html.aero-sidebar-collapsed .aero-nav-item {
+        justify-content: center;
+        padding-left: 0;
+        padding-right: 0;
+        position: relative;
+    }
+    html.aero-sidebar-collapsed .aero-sidebar-brand-row {
+        justify-content: center;
+        padding-left: 0.5rem;
+        padding-right: 0.5rem;
+    }
+    html.aero-sidebar-collapsed #v2SidebarCollapseIcon {
+        transform: rotate(180deg);
+    }
+    /* Accessible hover & keyboard-focus tooltip in collapsed mode */
+    html.aero-sidebar-collapsed .aero-nav-item[data-tooltip]:hover::after,
+    html.aero-sidebar-collapsed .aero-nav-item[data-tooltip]:focus-visible::after {
+        content: attr(data-tooltip);
+        position: absolute;
+        left: calc(100% + 10px);
+        top: 50%;
+        transform: translateY(-50%);
+        background-color: #0F172A;
+        color: #F8FAFC;
+        font-size: 11px;
+        font-weight: 600;
+        line-height: 1.2;
+        padding: 6px 10px;
+        border-radius: 8px;
+        white-space: nowrap;
+        box-shadow: 0 6px 18px rgba(15, 23, 42, 0.25);
+        z-index: 60;
+        pointer-events: none;
+    }
+    html.dark.aero-sidebar-collapsed .aero-nav-item[data-tooltip]:hover::after,
+    html.dark.aero-sidebar-collapsed .aero-nav-item[data-tooltip]:focus-visible::after {
+        background-color: #1E293B;
+        border: 1px solid #334155;
+    }
+}
+
+/* Reduced motion preference */
+@media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after {
+        animation-duration: 0.01ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: 0.01ms !important;
+        scroll-behavior: auto !important;
+    }
+}
+
+/* Print optimization for payslips and official HR documents */
+@media print {
+    .no-print, aside, header, nav.aero-mobile-nav {
+        display: none !important;
+    }
+    body, main {
+        background: #FFFFFF !important;
+        color: #0F172A !important;
+        padding: 0 !important;
+    }
+    .aero-card {
+        border: 1px solid #CBD5E1 !important;
+        box-shadow: none !important;
+    }
 }
