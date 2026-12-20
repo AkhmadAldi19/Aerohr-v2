@@ -53,10 +53,14 @@ Route::middleware('guest')->group(function (): void {
 Route::middleware('auth')->group(function (): void {
     Route::post('/logout', [AuthController::class, 'logout'])->name('logout');
 
-    // Notifications Drawer, Integrated Calendar, Profile & Global Quick Search (Active Account & Tenant Protected)
+    // Notifications Center, Preferences, Integrated Calendar, Profile & Global Quick Search (Active Account & Tenant Protected)
     Route::middleware('active.account')->group(function (): void {
+        Route::get('/notifications', [NotificationV2Controller::class, 'index'])->name('notifications.index');
         Route::post('/notifications/{notification}/read', [NotificationV2Controller::class, 'markRead'])->name('notifications.read');
+        Route::post('/notifications/{notification}/unread', [NotificationV2Controller::class, 'markUnread'])->name('notifications.unread');
+        Route::post('/notifications/{notification}/archive', [NotificationV2Controller::class, 'archive'])->name('notifications.archive');
         Route::post('/notifications/read-all', [NotificationV2Controller::class, 'markAllRead'])->name('notifications.read-all');
+        Route::patch('/notifications/preferences', [NotificationV2Controller::class, 'updatePreferences'])->name('notifications.preferences.update');
         Route::middleware('module:calendar')->group(function (): void {
             Route::get('/calendar', [CalendarV2Controller::class, 'index'])->name('calendar.index');
             Route::post('/calendar/events', [CalendarV2Controller::class, 'store'])->name('calendar.events.store');
@@ -203,6 +207,19 @@ Route::middleware('auth')->group(function (): void {
         Route::middleware('module:reports_basic')->group(function (): void {
             Route::get('/reports', [ReportingCenterController::class, 'index'])->name('reports.index');
             Route::get('/reports/export/{type}', [ReportingCenterController::class, 'export'])->name('reports.export');
+        });
+
+        // Phase 4: Operational Activity Log, Append-Only Security Audit Trail & Safe Reminder Automations
+        Route::get('/activity-log', [NotificationV2Controller::class, 'activityLog'])
+            ->middleware('permission:employees.view,employees.manage,attendance.view_team,attendance.view_all,settings.manage')
+            ->name('activity-log.index');
+        Route::get('/audit-trail', [NotificationV2Controller::class, 'auditTrail'])
+            ->middleware('permission:settings.manage,roles.manage,payroll.approve_final')
+            ->name('audit-trail.index');
+        Route::middleware('permission:settings.manage,payroll.manage,employees.manage')->group(function (): void {
+            Route::get('/automations', [NotificationV2Controller::class, 'automationsIndex'])->name('automations.index');
+            Route::post('/automations/rules', [NotificationV2Controller::class, 'storeReminderRule'])->name('automations.rules.store');
+            Route::patch('/automations/rules/{reminderRule}/toggle', [NotificationV2Controller::class, 'toggleReminderRule'])->name('automations.rules.toggle');
         });
 
         // Paket & Tagihan SaaS (Finance & Owner)
