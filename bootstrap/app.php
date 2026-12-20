@@ -21,7 +21,7 @@ return Application::configure(basePath: dirname(__DIR__))
     )
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->trustProxies(at: '*');
-        $middleware->validateCsrfTokens(except: ['integrations/attendance-push']);
+        $middleware->validateCsrfTokens(except: ['integrations/attendance-push', 'webhooks/saas-payment/*']);
         $middleware->redirectUsersTo(fn (Request $request): string => $request->user()?->homeUrl() ?? '/');
         $middleware->web(append: [SetAppLocale::class, EnsureTwoFactorVerified::class]);
 

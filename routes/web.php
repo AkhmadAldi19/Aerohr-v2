@@ -22,6 +22,7 @@ use App\Http\Controllers\ProfileV2Controller;
 use App\Http\Controllers\ProjectWorkspaceController;
 use App\Http\Controllers\RecruitmentV2Controller;
 use App\Http\Controllers\ReportingCenterController;
+use App\Http\Controllers\SaasBillingV6Controller;
 use App\Http\Controllers\SecurityAccountV5Controller;
 use App\Http\Controllers\SettingsV2Controller;
 use App\Http\Controllers\ShiftAttendanceController;
@@ -36,6 +37,11 @@ Route::view('/', 'landing')->name('home');
 Route::post('/integrations/attendance-push', [IntegrationV3Controller::class, 'pushAttendanceMachine'])
     ->middleware('throttle:attendance-webhook')
     ->name('integrations.attendance-push');
+
+// Phase 6: Provider-Independent Payment Webhook Endpoint (HMAC-SHA256 verified, idempotent)
+Route::post('/webhooks/saas-payment/{provider}', [SaasBillingV6Controller::class, 'handlePaymentWebhook'])
+    ->middleware('throttle:60,1')
+    ->name('webhooks.saas-payment');
 
 // Switch Bahasa (Default: Indonesia 'id' | Opsi: English 'en')
 Route::get('/locale/{locale}', function (string $locale) {
@@ -374,6 +380,12 @@ Route::middleware('auth')->group(function (): void {
         Route::post('/privacy-requests', [DataManagementV5Controller::class, 'storePrivacyRequest'])->name('.privacy.store');
     });
 
+    // Phase 6: Tenant Owner Billing Portal (Strictly isolated from platform expenses & simulator)
+    Route::middleware(['account:company', 'tenant.isolated'])->prefix('app/billing-portal')->name('app.billing-portal')->group(function (): void {
+        Route::get('/', [SaasBillingV6Controller::class, 'tenantPortal']);
+        Route::post('/invoices/{invoice}/manual-payment', [SaasBillingV6Controller::class, 'submitTenantManualPayment'])->name('.manual-payment');
+    });
+
     // Portal Pelamar Kerja
     Route::middleware('account:applicant')->prefix('career')->name('applicant.')->group(function (): void {
         Route::get('/', [AppPortalController::class, 'applicantDashboard'])->name('dashboard');
@@ -393,5 +405,16 @@ Route::middleware('auth')->group(function (): void {
         Route::post('/invoices', [BillingV2Controller::class, 'superadminStoreInvoice'])->name('invoices.store');
         Route::post('/invoices/{invoice}/verify', [BillingV2Controller::class, 'superadminVerify'])->name('invoices.verify');
         Route::get('/invoices/{invoice}/print', [BillingV2Controller::class, 'printInvoice'])->name('invoices.print');
+
+        // Phase 6: Superadmin Enterprise Billing Hub & Pricing/Profit Simulator
+        Route::prefix('billing')->name('billing.')->group(function (): void {
+            Route::get('/', [SaasBillingV6Controller::class, 'superadminOverview'])->name('index');
+            Route::get('/simulator', [SaasBillingV6Controller::class, 'simulator'])->name('simulator');
+            Route::post('/simulator/scenarios', [SaasBillingV6Controller::class, 'saveScenario'])->name('simulator.save');
+            Route::get('/simulator/scenarios/{scenario}/export', [SaasBillingV6Controller::class, 'exportScenario'])->name('simulator.export');
+            Route::post('/pricing/draft', [SaasBillingV6Controller::class, 'storePricingDraft'])->name('pricing.draft');
+            Route::post('/pricing/{version}/publish', [SaasBillingV6Controller::class, 'publishPricingVersion'])->name('pricing.publish');
+            Route::post('/payments/{payment}/verify', [SaasBillingV6Controller::class, 'verifyPayment'])->name('payments.verify');
+        });
     });
 });
