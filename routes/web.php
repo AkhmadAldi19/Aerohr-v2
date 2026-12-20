@@ -7,6 +7,7 @@ use App\Http\Controllers\BillingV2Controller;
 use App\Http\Controllers\CalendarV2Controller;
 use App\Http\Controllers\CommunicationHubController;
 use App\Http\Controllers\CompanyAssetV2Controller;
+use App\Http\Controllers\DataManagementV5Controller;
 use App\Http\Controllers\EmployeeDirectoryController;
 use App\Http\Controllers\EssOperationsController;
 use App\Http\Controllers\FactoryOperationsController;
@@ -21,6 +22,7 @@ use App\Http\Controllers\ProfileV2Controller;
 use App\Http\Controllers\ProjectWorkspaceController;
 use App\Http\Controllers\RecruitmentV2Controller;
 use App\Http\Controllers\ReportingCenterController;
+use App\Http\Controllers\SecurityAccountV5Controller;
 use App\Http\Controllers\SettingsV2Controller;
 use App\Http\Controllers\ShiftAttendanceController;
 use App\Http\Controllers\SuperadminPlatformController;
@@ -340,6 +342,36 @@ Route::middleware('auth')->group(function (): void {
         Route::post('/assets', [ProjectWorkspaceController::class, 'storeAsset'])->name('assets.store');
         Route::get('/assets/{asset}/download', [ProjectWorkspaceController::class, 'downloadAsset'])->name('assets.download');
         Route::delete('/assets/{asset}', [ProjectWorkspaceController::class, 'destroyAsset'])->name('assets.destroy');
+    });
+
+    // Phase 5: Two-Factor Challenge, Account Security & Session Management (All authenticated roles)
+    Route::get('/two-factor/challenge', [SecurityAccountV5Controller::class, 'showTwoFactorChallenge'])->name('two-factor.challenge');
+    Route::post('/two-factor/challenge', [SecurityAccountV5Controller::class, 'verifyTwoFactorChallenge'])->name('two-factor.verify');
+
+    Route::prefix('account/security')->name('account.security')->group(function (): void {
+        Route::get('/', [SecurityAccountV5Controller::class, 'index']);
+        Route::post('/2fa/begin', [SecurityAccountV5Controller::class, 'beginTwoFactorEnrollment'])->name('.2fa.begin');
+        Route::post('/2fa/confirm', [SecurityAccountV5Controller::class, 'confirmTwoFactorEnrollment'])->name('.2fa.confirm');
+        Route::post('/2fa/recovery', [SecurityAccountV5Controller::class, 'regenerateRecoveryCodes'])->name('.2fa.recovery');
+        Route::delete('/2fa', [SecurityAccountV5Controller::class, 'disableTwoFactor'])->name('.2fa.disable');
+        Route::delete('/sessions/{session}', [SecurityAccountV5Controller::class, 'revokeSession'])->name('.sessions.revoke');
+        Route::post('/sessions/revoke-others', [SecurityAccountV5Controller::class, 'revokeOtherSessions'])->name('.sessions.revoke-others');
+        Route::post('/api-credentials/{config}/rotate', [SecurityAccountV5Controller::class, 'rotateIntegrationKey'])->middleware(['account:company', 'tenant.isolated'])->name('.api.rotate');
+        Route::post('/api-credentials/{config}/revoke', [SecurityAccountV5Controller::class, 'revokeIntegrationKey'])->middleware(['account:company', 'tenant.isolated'])->name('.api.revoke');
+    });
+
+    // Phase 5: Enterprise Data Center (Import/Export, Templates, Retention & Privacy — Tenant Isolated)
+    Route::middleware(['account:company', 'tenant.isolated'])->prefix('app/data-center')->name('app.data-center')->group(function (): void {
+        Route::get('/', [DataManagementV5Controller::class, 'index']);
+        Route::get('/templates/{domain}', [DataManagementV5Controller::class, 'downloadTemplate'])->name('.template');
+        Route::post('/import/preview', [DataManagementV5Controller::class, 'uploadPreview'])->name('.import.preview');
+        Route::post('/import/{batch}/confirm', [DataManagementV5Controller::class, 'confirmImport'])->name('.import.confirm');
+        Route::post('/import/{batch}/cancel', [DataManagementV5Controller::class, 'cancelImport'])->name('.import.cancel');
+        Route::get('/import/{batch}/errors', [DataManagementV5Controller::class, 'downloadImportErrors'])->name('.import.errors');
+        Route::post('/export', [DataManagementV5Controller::class, 'generateExport'])->name('.export.generate');
+        Route::get('/export/{export}/download', [DataManagementV5Controller::class, 'downloadExport'])->name('.export.download');
+        Route::post('/retention', [DataManagementV5Controller::class, 'updateRetentionPolicy'])->name('.retention.update');
+        Route::post('/privacy-requests', [DataManagementV5Controller::class, 'storePrivacyRequest'])->name('.privacy.store');
     });
 
     // Portal Pelamar Kerja

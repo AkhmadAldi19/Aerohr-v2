@@ -10,6 +10,7 @@ class AuditRedactionService
 {
     private const BLOCKED_KEYS = [
         'password', 'password_confirmation', 'current_password', 'remember_token',
+        'two_factor_secret', 'two_factor_recovery_codes', 'totp', 'recovery_code', 'otp',
         'api_key', 'api_secret', 'webhook_secret', 'secret', 'token', 'access_token', 'refresh_token',
         'session_id', 'session_token', 'cookie', 'authorization',
         'bank_account', 'account_number', 'rekening', 'tax_id', 'npwp', 'nik', 'ktp', 'ssn',

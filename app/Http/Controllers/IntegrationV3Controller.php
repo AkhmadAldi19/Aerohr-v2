@@ -184,17 +184,8 @@ class IntegrationV3Controller extends Controller
             ->where('is_enabled', true)
             ->get();
 
-        $config = $candidates->first(function (IntegrationConfig $cfg) use ($apiKey, $expectedHmac): bool {
-            $stored = (string) ($cfg->api_key ?? '');
-            if ($stored === '') {
-                return false;
-            }
-            if (str_starts_with($stored, 'hmac:')) {
-                return hash_equals($stored, $expectedHmac);
-            }
-
-            // Backward-compatible constant-time check for legacy plaintext keys
-            return hash_equals($stored, $apiKey);
+        $config = $candidates->first(function (IntegrationConfig $cfg) use ($apiKey): bool {
+            return \App\Services\ApiCredentialLifecycleService::isCredentialValid($cfg, $apiKey);
         });
 
         if (! $config) {

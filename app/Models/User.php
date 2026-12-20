@@ -23,6 +23,11 @@ class User extends Authenticatable
         'name',
         'email',
         'password',
+        'two_factor_secret',
+        'two_factor_recovery_codes',
+        'two_factor_confirmed_at',
+        'two_factor_required',
+        'password_changed_at',
         'account_type',
         'access_scope',
         'employee_code',
@@ -46,6 +51,8 @@ class User extends Authenticatable
     protected $hidden = [
         'password',
         'remember_token',
+        'two_factor_secret',
+        'two_factor_recovery_codes',
     ];
 
     protected function casts(): array
@@ -61,6 +68,9 @@ class User extends Authenticatable
             'join_date' => 'date',
             'exit_date' => 'date',
             'contract_end_date' => 'date',
+            'two_factor_confirmed_at' => 'datetime',
+            'two_factor_required' => 'boolean',
+            'password_changed_at' => 'datetime',
         ];
     }
 

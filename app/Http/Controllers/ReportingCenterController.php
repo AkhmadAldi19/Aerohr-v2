@@ -184,11 +184,14 @@ class ReportingCenterController extends Controller
         return response(implode("\n", $lines), 200, [
             'Content-Type' => 'text/csv; charset=UTF-8',
             'Content-Disposition' => "attachment; filename=\"aerohr-report-{$type}.csv\"",
+            'X-Content-Type-Options' => 'nosniff',
         ]);
     }
 
     private function csv(string $value): string
     {
-        return '"'.str_replace('"', '""', $value).'"';
+        $safe = \App\Services\SpreadsheetSecurityService::neutralizeCell($value, false);
+
+        return '"'.str_replace('"', '""', $safe).'"';
     }
 }

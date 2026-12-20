@@ -6,10 +6,12 @@ use App\Models\CompanyRole;
 use App\Models\Department;
 use App\Models\Tenant;
 use App\Models\User;
+use App\Services\SessionSecurityService;
 use App\Support\PermissionRegistry;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\View\View;
@@ -28,26 +30,53 @@ class AuthController extends Controller
             'password' => ['required', 'string'],
         ]);
 
-        if (! Auth::attempt($credentials, $request->boolean('remember'))) {
+        $normalizedEmail = strtolower(trim((string) $credentials['email']));
+        $throttleKey = 'login:'.$normalizedEmail.'|'.$request->ip();
+        $ipThrottleKey = 'login-ip:'.$request->ip();
+        if (RateLimiter::tooManyAttempts($throttleKey, 5) || RateLimiter::tooManyAttempts($ipThrottleKey, 20)) {
+            $seconds = max(RateLimiter::availableIn($throttleKey), RateLimiter::availableIn($ipThrottleKey));
+
+            return back()
+                ->withErrors(['email' => "Terlalu banyak percobaan login. Silakan coba lagi dalam {$seconds} detik."])
+                ->onlyInput('email');
+        }
+
+        if (! Auth::attempt(['email' => $normalizedEmail, 'password' => $credentials['password']], $request->boolean('remember'))) {
+            RateLimiter::hit($throttleKey, 60);
+            RateLimiter::hit($ipThrottleKey, 60);
+
             return back()
                 ->withErrors(['email' => 'Email atau kata sandi tidak sesuai.'])
                 ->onlyInput('email');
         }
 
+        RateLimiter::clear($throttleKey);
         $request->session()->regenerate();
         $user = $request->user();
 
         if (! $user->is_active) {
             Auth::logout();
+            $request->session()->invalidate();
+            $request->session()->regenerateToken();
 
             return back()->withErrors(['email' => 'Akun Anda sedang dinonaktifkan. Hubungi HR / Owner perusahaan.']);
         }
 
         if ($user->account_type === 'company' && ! $user->tenant?->is_active) {
             Auth::logout();
+            $request->session()->invalidate();
+            $request->session()->regenerateToken();
 
             return back()->withErrors(['email' => 'Perusahaan Anda sedang dinonaktifkan (Suspended). Hubungi Superadmin Platform.']);
         }
+
+        if ($user->two_factor_confirmed_at !== null) {
+            $request->session()->forget('2fa_verified_user_id');
+
+            return redirect()->route('two-factor.challenge');
+        }
+
+        SessionSecurityService::recordCurrentSession($user, $request);
 
         return redirect()->intended($user->homeUrl());
     }
