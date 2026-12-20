@@ -90,9 +90,10 @@ class DataManagementV5Controller extends Controller
     public function uploadPreview(Request $request): RedirectResponse
     {
         $user = $request->user();
+        $maxUploadKb = max(1, (int) config('aerohr.limits.max_upload_kb', 10240));
         $validated = $request->validate([
             'domain' => ['required', Rule::in(array_keys(DataTemplateRegistry::definitions()))],
-            'file' => ['required', 'file', 'max:10240'],
+            'file' => ['required', 'file', "max:{$maxUploadKb}"],
             'conflict_policy' => ['nullable', Rule::in(DataImportService::CONFLICT_POLICIES)],
             'execution_mode' => ['nullable', Rule::in(DataImportService::EXECUTION_MODES)],
             'blank_policy' => ['nullable', Rule::in(DataImportService::BLANK_POLICIES)],

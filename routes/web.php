@@ -12,6 +12,7 @@ use App\Http\Controllers\EmployeeDirectoryController;
 use App\Http\Controllers\EssOperationsController;
 use App\Http\Controllers\FactoryOperationsController;
 use App\Http\Controllers\FoundationPlaceholderController;
+use App\Http\Controllers\HealthCheckController;
 use App\Http\Controllers\HrisSuiteV3Controller;
 use App\Http\Controllers\IntegrationV3Controller;
 use App\Http\Controllers\NotificationV2Controller;
@@ -32,6 +33,7 @@ use App\Http\Controllers\WorkRequestController;
 use Illuminate\Support\Facades\Route;
 
 Route::view('/', 'landing')->name('home');
+Route::get('/health', HealthCheckController::class)->middleware('throttle:60,1')->name('health');
 
 // External Machine / Fingerprint Integration API (secured via X-Aero-Integration-Key header + rate limit)
 Route::post('/integrations/attendance-push', [IntegrationV3Controller::class, 'pushAttendanceMachine'])

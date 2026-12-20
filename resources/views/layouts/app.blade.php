@@ -216,6 +216,12 @@
         {{-- Main Canvas --}}
         <main id="main-content" class="flex-1 bg-[var(--bg-canvas)] p-4 sm:p-6 {{ ! empty($mobileQuickItems) ? 'pb-24 lg:pb-6' : '' }} transition-colors duration-200">
             <div class="max-w-[1380px] mx-auto space-y-5">
+                @if (config('aerohr.demo_mode'))
+                    <div role="status" class="rounded-xl border border-amber-300/80 bg-amber-50 px-4 py-2.5 text-xs font-medium text-amber-900 dark:border-amber-500/40 dark:bg-amber-950/40 dark:text-amber-200 flex items-center gap-2">
+                        <span class="inline-block h-2 w-2 rounded-full bg-amber-500 shrink-0"></span>
+                        <span>{{ app()->getLocale() === 'en' ? config('aerohr.demo_banner_en') : config('aerohr.demo_banner_id') }}</span>
+                    </div>
+                @endif
                 @if (session('success'))
                     <x-ui.alert tone="success">{{ session('success') }}</x-ui.alert>
                 @endif

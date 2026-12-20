@@ -7,6 +7,7 @@ use App\Http\Middleware\EnsurePermission;
 use App\Http\Middleware\EnsureRoleSlug;
 use App\Http\Middleware\EnsureTenantIsolation;
 use App\Http\Middleware\EnsureTwoFactorVerified;
+use App\Http\Middleware\SecurityHeadersMiddleware;
 use App\Http\Middleware\SetAppLocale;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
@@ -23,7 +24,7 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->trustProxies(at: '*');
         $middleware->validateCsrfTokens(except: ['integrations/attendance-push', 'webhooks/saas-payment/*']);
         $middleware->redirectUsersTo(fn (Request $request): string => $request->user()?->homeUrl() ?? '/');
-        $middleware->web(append: [SetAppLocale::class, EnsureTwoFactorVerified::class]);
+        $middleware->web(append: [SetAppLocale::class, EnsureTwoFactorVerified::class, SecurityHeadersMiddleware::class]);
 
         $middleware->alias([
             'account' => EnsureAccountType::class,

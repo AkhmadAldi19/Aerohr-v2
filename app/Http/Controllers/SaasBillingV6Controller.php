@@ -179,6 +179,8 @@ class SaasBillingV6Controller extends Controller
 
     public function publishPricingVersion(Request $request, PricingVersion $version): RedirectResponse
     {
+        abort_if((bool) config('aerohr.demo_mode', false), 403, 'Publikasi harga komersial diblokir saat Mode Demo aktif.');
+
         PricingEngineService::publishVersion($request->user(), $version);
 
         return back()->with('success', "Versi harga #{$version->id} berhasil dipublikasikan.");
@@ -232,6 +234,10 @@ class SaasBillingV6Controller extends Controller
 
     public function handlePaymentWebhook(Request $request, string $provider): JsonResponse
     {
+        if ((bool) config('aerohr.demo_mode', false) && ! in_array(strtolower($provider), ['sandbox', 'demo'], true)) {
+            return response()->json(['ok' => false, 'message' => 'Payment gateway live diblokir saat Mode Demo aktif.'], 403);
+        }
+
         $secret = (string) config('services.saas_payment.webhook_secret', config('app.key'));
         $sig = (string) $request->header('X-Aero-Payment-Signature', '');
 

@@ -88,6 +88,8 @@ class AuthController extends Controller
 
     public function registerCompany(Request $request): RedirectResponse
     {
+        abort_if((bool) config('aerohr.demo_mode', false), 403, 'Pendaftaran perusahaan baru dinonaktifkan saat Mode Demo aktif.');
+
         $validated = $request->validate([
             'company_name' => ['required', 'string', 'max:150'],
             'industry_type' => ['required', Rule::in(['office', 'factory', 'retail'])],

@@ -62,6 +62,10 @@ class DataImportService
         }
 
         $parsed = SpreadsheetSecurityService::parseSpreadsheet($binary, $format);
+        $maxImportRows = max(1, (int) config('aerohr.limits.max_import_rows', 10000));
+        if ($parsed['total_rows'] > $maxImportRows) {
+            throw new RuntimeException("Jumlah baris impor ({$parsed['total_rows']}) melebihi batas sistem ({$maxImportRows} baris).");
+        }
         $missingHeaders = array_values(array_diff($def['required'], $parsed['headers']));
         if ($missingHeaders !== []) {
             throw new RuntimeException('Header wajib tidak ditemukan: '.implode(', ', $missingHeaders));

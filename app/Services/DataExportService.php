@@ -30,6 +30,11 @@ class DataExportService
 
     public const EXPIRY_HOURS = 24;
 
+    public static function maxExportRows(): int
+    {
+        return max(1, (int) config('aerohr.limits.max_export_rows', self::MAX_EXPORT_ROWS));
+    }
+
     /**
      * @return array<string, array<string, mixed>>
      */
@@ -150,7 +155,7 @@ class DataExportService
                 $headers[] = 'Bank';
                 $headers[] = 'No Rekening (Masked)';
             }
-            $q = User::query()->with('department')->orderBy('name')->limit(self::MAX_EXPORT_ROWS);
+            $q = User::query()->with('department')->orderBy('name')->limit(self::maxExportRows());
             AccessScope::scopeUsersQuery($q, $user);
             if (! empty($filters['department_id'])) {
                 $q->where('department_id', (int) $filters['department_id']);
@@ -175,7 +180,7 @@ class DataExportService
         if ($domain === 'payroll') {
             $headers = ['Periode', 'Frekuensi', 'Total Gross', 'Total Potongan', 'Total Net', 'Status', 'Dikunci Pada'];
             $numericIndexes = [2, 3, 4];
-            $q = PayrollRun::query()->where('tenant_id', $tenantId)->latest('period')->limit(self::MAX_EXPORT_ROWS);
+            $q = PayrollRun::query()->where('tenant_id', $tenantId)->latest('period')->limit(self::maxExportRows());
             foreach ($q->get() as $p) {
                 $rows[] = [
                     $p->period ?? '-',
@@ -194,7 +199,7 @@ class DataExportService
         if ($domain === 'attendance') {
             $headers = ['Tanggal', 'NIP', 'Karyawan', 'Jam Masuk', 'Jam Pulang', 'Status', 'Sumber'];
             $scopedIds = AccessScope::scopeUsersQuery(User::query(), $user)->pluck('id');
-            $q = AttendanceLog::query()->with('user')->where('tenant_id', $tenantId)->whereIn('user_id', $scopedIds)->latest('attendance_date')->limit(self::MAX_EXPORT_ROWS);
+            $q = AttendanceLog::query()->with('user')->where('tenant_id', $tenantId)->whereIn('user_id', $scopedIds)->latest('attendance_date')->limit(self::maxExportRows());
             if ($dateFrom) {
                 $q->whereDate('attendance_date', '>=', $dateFrom);
             }
@@ -212,7 +217,7 @@ class DataExportService
             $headers = ['Karyawan', 'Jenis', 'Mulai', 'Selesai', 'Hari', 'Status'];
             $numericIndexes = [4];
             $scopedIds = AccessScope::scopeUsersQuery(User::query(), $user)->pluck('id');
-            foreach (LeaveRequest::query()->with('user')->where('tenant_id', $tenantId)->whereIn('user_id', $scopedIds)->latest()->limit(self::MAX_EXPORT_ROWS)->get() as $l) {
+            foreach (LeaveRequest::query()->with('user')->where('tenant_id', $tenantId)->whereIn('user_id', $scopedIds)->latest()->limit(self::maxExportRows())->get() as $l) {
                 $rows[] = [$l->user?->name ?? '-', $l->leave_type ?? '-', $l->start_date?->toDateString() ?? '-', $l->end_date?->toDateString() ?? '-', (int) ($l->days_count ?? 1), $l->status];
             }
 
@@ -223,7 +228,7 @@ class DataExportService
             $headers = ['Karyawan', 'Tanggal', 'Durasi (Jam)', 'Status'];
             $numericIndexes = [2];
             $scopedIds = AccessScope::scopeUsersQuery(User::query(), $user)->pluck('id');
-            foreach (OvertimeRequest::query()->with('user')->where('tenant_id', $tenantId)->whereIn('user_id', $scopedIds)->latest()->limit(self::MAX_EXPORT_ROWS)->get() as $o) {
+            foreach (OvertimeRequest::query()->with('user')->where('tenant_id', $tenantId)->whereIn('user_id', $scopedIds)->latest()->limit(self::maxExportRows())->get() as $o) {
                 $rows[] = [$o->user?->name ?? '-', $o->overtime_date?->toDateString() ?? '-', (float) ($o->duration_hours ?? 0), $o->status];
             }
 
@@ -232,7 +237,7 @@ class DataExportService
 
         if ($domain === 'recruitment') {
             $headers = ['Lowongan', 'Nama Kandidat', 'Email', 'Tahap', 'Tanggal Lamar'];
-            foreach (JobApplication::query()->with('vacancy')->where('tenant_id', $tenantId)->latest()->limit(self::MAX_EXPORT_ROWS)->get() as $a) {
+            foreach (JobApplication::query()->with('vacancy')->where('tenant_id', $tenantId)->latest()->limit(self::maxExportRows())->get() as $a) {
                 $rows[] = [$a->vacancy?->title ?? '-', $a->applicant_name, $a->applicant_email, $a->stage ?? 'applied', $a->created_at?->toDateString() ?? '-'];
             }
 
@@ -241,7 +246,7 @@ class DataExportService
 
         if ($domain === 'tasks') {
             $headers = ['Judul Tugas', 'Prioritas', 'Status', 'Deadline'];
-            foreach (ProjectTask::query()->where('tenant_id', $tenantId)->latest()->limit(self::MAX_EXPORT_ROWS)->get() as $t) {
+            foreach (ProjectTask::query()->where('tenant_id', $tenantId)->latest()->limit(self::maxExportRows())->get() as $t) {
                 $rows[] = [$t->title, $t->priority ?? 'normal', $t->status, $t->due_date?->toDateString() ?? '-'];
             }
 
@@ -251,7 +256,7 @@ class DataExportService
         if ($domain === 'projects') {
             $headers = ['Nama Proyek', 'Status', 'Progres (%)', 'Target Selesai'];
             $numericIndexes = [2];
-            foreach (Project::query()->where('tenant_id', $tenantId)->latest()->limit(self::MAX_EXPORT_ROWS)->get() as $p) {
+            foreach (Project::query()->where('tenant_id', $tenantId)->latest()->limit(self::maxExportRows())->get() as $p) {
                 $rows[] = [$p->name, $p->status, (int) ($p->progress_percent ?? 0), $p->end_date?->toDateString() ?? '-'];
             }
 
@@ -260,7 +265,7 @@ class DataExportService
 
         if ($domain === 'work_requests') {
             $headers = ['Referensi', 'Judul Permintaan', 'Status', 'Prioritas', 'Deadline'];
-            foreach (WorkRequest::query()->where('tenant_id', $tenantId)->latest()->limit(self::MAX_EXPORT_ROWS)->get() as $w) {
+            foreach (WorkRequest::query()->where('tenant_id', $tenantId)->latest()->limit(self::maxExportRows())->get() as $w) {
                 $rows[] = ['WR-'.$w->id, $w->title, $w->status, $w->priority ?? 'normal', $w->deadline?->toDateString() ?? '-'];
             }
 
@@ -270,7 +275,7 @@ class DataExportService
         if ($domain === 'production') {
             $headers = ['Tanggal Shift', 'Area / Line', 'Target Output', 'Status'];
             $numericIndexes = [2];
-            foreach (FactoryShiftPlan::query()->where('tenant_id', $tenantId)->latest('shift_date')->limit(self::MAX_EXPORT_ROWS)->get() as $s) {
+            foreach (FactoryShiftPlan::query()->where('tenant_id', $tenantId)->latest('shift_date')->limit(self::maxExportRows())->get() as $s) {
                 $rows[] = [$s->shift_date?->toDateString() ?? '-', $s->area_line ?? '-', (int) ($s->target_output ?? 0), $s->status ?? 'planned'];
             }
 
@@ -279,7 +284,7 @@ class DataExportService
 
         // issues (Factory Safety K3 — excludes raw medical/evidence paths)
         $headers = ['Tanggal', 'Kategori', 'Keparahan', 'Status', 'Ringkasan'];
-        foreach (FactorySafetyIncident::query()->where('tenant_id', $tenantId)->latest()->limit(self::MAX_EXPORT_ROWS)->get() as $i) {
+        foreach (FactorySafetyIncident::query()->where('tenant_id', $tenantId)->latest()->limit(self::maxExportRows())->get() as $i) {
             $rows[] = [$i->created_at?->toDateString() ?? '-', $i->category ?? 'safety', $i->severity ?? 'medium', $i->status ?? 'open', $i->title ?? '-'];
         }
 
