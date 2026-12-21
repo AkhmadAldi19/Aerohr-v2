@@ -1,0 +1,10 @@
+{
+  "name": "AEROHR HRIS",
+  "short_name": "AEROHR",
+  "description": "Enterprise HRIS, Digital Identity & Smart Attendance Platform",
+  "start_url": "/ess",
+  "display": "standalone",
+  "background_color": "#0B132B",
+  "theme_color": "#0066FF",
+  "lang": "id"
+}

@@ -25,6 +25,13 @@ class AttendanceLog extends Model
         'selfie_path',
         'distance_meters',
         'notes',
+        'attendance_method',
+        'attendance_device_id',
+        'scanned_at',
+        'verification_completed_at',
+        'verification_status',
+        'gps_accuracy_m',
+        'pending_verification_id',
     ];
 
     protected function casts(): array
@@ -33,6 +40,8 @@ class AttendanceLog extends Model
             'attendance_date' => 'date',
             'clock_in_at' => 'datetime',
             'clock_out_at' => 'datetime',
+            'scanned_at' => 'datetime',
+            'verification_completed_at' => 'datetime',
         ];
     }
 

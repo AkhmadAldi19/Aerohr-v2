@@ -3,11 +3,70 @@
 @section('title', 'Profil ' . $member->name . ' — AEROHR v2')
 
 @section('content')
-<div class="flex items-center justify-between gap-4">
-    <div>
-        <a href="{{ route('app.employees.index') }}" class="text-xs font-semibold text-[#0066FF] hover:underline">&larr; Kembali ke Direktori Karyawan</a>
-        <h1 class="text-2xl font-bold text-[#0B132B] dark:text-white mt-1">{{ $member->name }}</h1>
-        <p class="text-sm text-[#475569] dark:text-slate-400">{{ $member->position_title }} &bull; {{ $member->employee_code }} &bull; {{ $member->roleLabel() }}</p>
+<div class="aero-card p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+    <div class="flex items-center gap-4">
+        <div class="h-16 w-16 rounded-2xl overflow-hidden bg-slate-200 dark:bg-slate-800 flex items-center justify-center font-extrabold text-lg text-[#0B132B] dark:text-white shrink-0">
+            @if (! empty($member->official_photo_path))
+                <img src="{{ route('app.employees.photo.serve', ['member' => $member->id, 'variant' => 'thumb']) }}" alt="{{ $member->name }}" class="h-full w-full object-cover">
+            @else
+                {{ strtoupper(substr($member->name, 0, 2)) }}
+            @endif
+        </div>
+        <div>
+            <a href="{{ route('app.employees.index') }}" class="text-xs font-semibold text-[#0066FF] hover:underline">&larr; Kembali ke Direktori Karyawan</a>
+            <h1 class="text-2xl font-bold text-[#0B132B] dark:text-white mt-0.5">{{ $member->name }}</h1>
+            <p class="text-xs text-[#475569] dark:text-slate-400">
+                {{ $member->position_title }} &bull; {{ $member->employee_code }} &bull; {{ $member->department?->name ?? '-' }} &bull;
+                <span class="font-semibold {{ $member->is_active ? 'text-emerald-600' : 'text-rose-600' }}">{{ $member->is_active ? 'Aktif' : 'Nonaktif' }}</span>
+                @if (($member->official_photo_status ?? 'approved') === 'pending_approval')
+                    &bull; <span class="text-amber-600 font-semibold">Foto Menunggu Persetujuan HR</span>
+                @endif
+            </p>
+        </div>
+    </div>
+    <div class="flex flex-wrap items-center gap-2 text-xs">
+        @if (! empty($hasCardTable) && ! empty($activeCard))
+            <a href="{{ route('app.employees.id-card.print', $member) }}" target="_blank" class="px-3.5 py-2 rounded-xl bg-[#0066FF] hover:bg-[#0052CC] text-white font-semibold">
+                Kartu ID Digital (CR80)
+            </a>
+        @endif
+        @if (! empty($canManageIdentity) && ! empty($hasCardTable))
+            <form method="POST" action="{{ route('app.employees.id-card.issue', $member) }}">
+                @csrf
+                <button type="submit" class="px-3.5 py-2 rounded-xl bg-[#0B132B] dark:bg-slate-700 text-white font-semibold cursor-pointer">
+                    {{ ! empty($activeCard) ? 'Terbitkan Ulang Kartu' : 'Terbitkan Kartu ID' }}
+                </button>
+            </form>
+        @endif
+        @if (! empty($canManageIdentity) || $user->id === $member->id)
+            <form method="POST" action="{{ route('app.employees.photo.upload', $member) }}" enctype="multipart/form-data" class="flex items-center gap-1.5">
+                @csrf
+                <input type="file" name="photo" accept="image/jpeg,image/png,image/webp" required class="aero-input px-2 py-1.5 text-[11px] w-40">
+                <button type="submit" class="px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 font-semibold cursor-pointer">Unggah Foto</button>
+            </form>
+        @endif
+    </div>
+</div>
+
+{{-- Real Overview Metrics Strip --}}
+<div class="grid grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
+    <div class="aero-card p-4">
+        <p class="text-[#475569] dark:text-slate-400">Kehadiran Bulan Ini</p>
+        <p class="text-xl font-extrabold text-[#0B132B] dark:text-white mt-1 tabular-nums">{{ $overviewMetrics['attendance_month'] ?? 0 }} hari</p>
+    </div>
+    <div class="aero-card p-4">
+        <p class="text-[#475569] dark:text-slate-400">Kuota Cuti Tahunan</p>
+        <p class="text-xl font-extrabold text-[#0066FF] mt-1 tabular-nums">{{ $overviewMetrics['leave_quota'] ?? $member->annual_leave_quota }} hari</p>
+    </div>
+    <div class="aero-card p-4">
+        <p class="text-[#475569] dark:text-slate-400">Tugas Aktif</p>
+        <p class="text-xl font-extrabold text-[#0B132B] dark:text-white mt-1 tabular-nums">{{ $overviewMetrics['assigned_tasks'] ?? 0 }}</p>
+    </div>
+    <div class="aero-card p-4">
+        <p class="text-[#475569] dark:text-slate-400">Status Kartu Digital</p>
+        <p class="text-sm font-bold mt-1.5 {{ ! empty($activeCard) ? 'text-emerald-600' : 'text-slate-500' }}">
+            {{ ! empty($activeCard) ? $activeCard->card_number : 'Belum Diterbitkan' }}
+        </p>
     </div>
 </div>
 

@@ -371,6 +371,33 @@ class AppPortalController extends Controller
         ]);
     }
 
+    public function superadminTenants(Request $request): View
+    {
+        $status = (string) $request->query('status', 'all');
+        $q = trim((string) $request->query('q', ''));
+
+        $query = Tenant::query()->withCount(['users', 'departments'])->latest();
+        if ($status === 'active') {
+            $query->where('is_active', true);
+        } elseif ($status === 'suspended') {
+            $query->where('is_active', false);
+        }
+        if ($q !== '') {
+            $query->where(function ($sub) use ($q): void {
+                $sub->where('name', 'like', "%{$q}%")
+                    ->orWhere('email', 'like', "%{$q}%")
+                    ->orWhere('slug', 'like', "%{$q}%");
+            });
+        }
+
+        return view('portals.superadmin.tenants', [
+            'user' => $request->user(),
+            'tenants' => $query->get(),
+            'statusFilter' => $status,
+            'searchQuery' => $q,
+        ]);
+    }
+
     public function superadminMonitoring(Request $request): View
     {
         return view('portals.superadmin.monitoring', [

@@ -2,15 +2,20 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\AttendanceLog;
 use App\Models\CareerLog;
 use App\Models\CompanyRole;
 use App\Models\Department;
+use App\Models\EmployeeIdentityCard;
+use App\Models\ProjectTask;
 use App\Models\User;
 use App\Models\WorkShift;
 use App\Services\ActivityNotificationService;
+use App\Services\AttendancePolicyResolver;
 use App\Support\AccessScope;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 
@@ -81,12 +86,33 @@ class EmployeeDirectoryController extends Controller
 
         $member->load(['companyRole', 'department', 'position', 'manager', 'workShift', 'careerLogs.recorder']);
 
+        $hasCardTable = Schema::hasTable('employee_identity_cards');
+        $activeCard = $hasCardTable
+            ? EmployeeIdentityCard::query()->where('tenant_id', $tenant->id)->where('user_id', $member->id)->where('status', 'active')->latest('id')->first()
+            : null;
+        $cardHistory = $hasCardTable
+            ? EmployeeIdentityCard::query()->where('tenant_id', $tenant->id)->where('user_id', $member->id)->latest('id')->limit(10)->get()
+            : collect();
+        $attendancePolicy = Schema::hasTable('attendance_method_policies')
+            ? AttendancePolicyResolver::resolveForEmployee($member)
+            : ['enabled_methods' => ['personal_selfie', 'personal_selfie_gps'], 'required_method' => null];
+
         return view('portals.app.employees.show', [
             'user' => $actor,
             'tenant' => $tenant,
             'member' => $member,
             'canViewSalary' => $actor->id === $member->id || $actor->hasPermission('employees.view_salary'),
             'canViewBank' => $actor->id === $member->id || $actor->hasPermission('employees.view_bank'),
+            'canManageIdentity' => $actor->roleSlug() === 'owner' || $actor->hasAnyPermission(['employees.create_edit', 'employees.manage']),
+            'hasCardTable' => $hasCardTable,
+            'activeCard' => $activeCard,
+            'cardHistory' => $cardHistory,
+            'attendancePolicy' => $attendancePolicy,
+            'overviewMetrics' => [
+                'attendance_month' => AttendanceLog::query()->where('tenant_id', $tenant->id)->where('user_id', $member->id)->whereMonth('attendance_date', now()->month)->count(),
+                'assigned_tasks' => Schema::hasTable('project_tasks') ? ProjectTask::query()->where('tenant_id', $tenant->id)->where('assignee_id', $member->id)->whereNotIn('status', ['Done', 'Completed'])->count() : 0,
+                'leave_quota' => (int) ($member->annual_leave_quota ?? 12),
+            ],
             'departments' => Department::query()->where('tenant_id', $tenant->id)->orderBy('name')->get(),
             'roles' => CompanyRole::query()->where('tenant_id', $tenant->id)->orderByDesc('is_system')->orderBy('id')->get(),
             'shifts' => WorkShift::query()->where('tenant_id', $tenant->id)->where('is_active', true)->orderBy('start_time')->get(),

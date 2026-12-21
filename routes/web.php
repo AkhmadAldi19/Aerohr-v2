@@ -9,6 +9,7 @@ use App\Http\Controllers\CommunicationHubController;
 use App\Http\Controllers\CompanyAssetV2Controller;
 use App\Http\Controllers\DataManagementV5Controller;
 use App\Http\Controllers\EmployeeDirectoryController;
+use App\Http\Controllers\EmployeeIdentityController;
 use App\Http\Controllers\EssOperationsController;
 use App\Http\Controllers\FactoryOperationsController;
 use App\Http\Controllers\FoundationPlaceholderController;
@@ -27,6 +28,7 @@ use App\Http\Controllers\SaasBillingV6Controller;
 use App\Http\Controllers\SecurityAccountV5Controller;
 use App\Http\Controllers\SettingsV2Controller;
 use App\Http\Controllers\ShiftAttendanceController;
+use App\Http\Controllers\SmartAttendanceController;
 use App\Http\Controllers\SuperadminPlatformController;
 use App\Http\Controllers\TaskManagementController;
 use App\Http\Controllers\WorkRequestController;
@@ -34,6 +36,22 @@ use Illuminate\Support\Facades\Route;
 
 Route::view('/', 'landing')->name('home');
 Route::get('/health', HealthCheckController::class)->middleware('throttle:60,1')->name('health');
+
+// Phase 7H: Public QR Identity Verification (Minimum disclosure, throttled, no-store, noindex — NEVER creates attendance)
+Route::get('/verify-id/{token}', [EmployeeIdentityController::class, 'publicVerify'])
+    ->middleware('throttle:60,1')
+    ->name('public.verify-id');
+
+// Phase 7H: Dedicated Kiosk Mode (Restricted Device Auth via X-Aero-Device-Code & X-Aero-Device-Secret; NOT HR/Owner session)
+Route::get('/kiosk', [SmartAttendanceController::class, 'kioskView'])->name('kiosk.scanner');
+Route::post('/kiosk/scan', [SmartAttendanceController::class, 'kioskScan'])
+    ->withoutMiddleware([\Illuminate\Foundation\Http\Middleware\VerifyCsrfToken::class])
+    ->middleware('throttle:kiosk-scan')
+    ->name('kiosk.scan');
+Route::post('/kiosk/selfie-complete', [SmartAttendanceController::class, 'kioskSelfieComplete'])
+    ->withoutMiddleware([\Illuminate\Foundation\Http\Middleware\VerifyCsrfToken::class])
+    ->middleware('throttle:kiosk-scan')
+    ->name('kiosk.selfie-complete');
 
 // External Machine / Fingerprint Integration API (secured via X-Aero-Integration-Key header + rate limit)
 Route::post('/integrations/attendance-push', [IntegrationV3Controller::class, 'pushAttendanceMachine'])
@@ -388,6 +406,29 @@ Route::middleware('auth')->group(function (): void {
         Route::post('/invoices/{invoice}/manual-payment', [SaasBillingV6Controller::class, 'submitTenantManualPayment'])->name('.manual-payment');
     });
 
+    // Phase 7H: Employee Official Photo, Digital ID Card, Smart Attendance Policy, Devices & Two-Step Verification
+    Route::middleware(['account:company', 'tenant.isolated'])->group(function (): void {
+        Route::post('/app/employees/{member}/photo', [EmployeeIdentityController::class, 'uploadPhoto'])->name('app.employees.photo.upload');
+        Route::post('/app/employees/{member}/photo/approve', [EmployeeIdentityController::class, 'approvePhoto'])->name('app.employees.photo.approve');
+        Route::delete('/app/employees/{member}/photo', [EmployeeIdentityController::class, 'removePhoto'])->name('app.employees.photo.remove');
+        Route::get('/app/employees/{member}/photo/{variant?}', [EmployeeIdentityController::class, 'servePhoto'])->name('app.employees.photo.serve');
+        Route::post('/app/employees/{member}/id-card/issue', [EmployeeIdentityController::class, 'issueCard'])->name('app.employees.id-card.issue');
+        Route::post('/app/id-cards/{card}/revoke', [EmployeeIdentityController::class, 'revokeCard'])->name('app.id-cards.revoke');
+        Route::get('/app/employees/{member}/id-card/print', [EmployeeIdentityController::class, 'printCard'])->name('app.employees.id-card.print');
+        Route::get('/app/identity-verify/{token}', [EmployeeIdentityController::class, 'authorizedVerify'])->name('app.identity.verify');
+
+        Route::get('/app/smart-attendance', [SmartAttendanceController::class, 'settingsAndDevices'])->name('app.smart-attendance.index');
+        Route::post('/app/smart-attendance/policy', [SmartAttendanceController::class, 'savePolicy'])->name('app.smart-attendance.policy.save');
+        Route::post('/app/smart-attendance/devices', [SmartAttendanceController::class, 'enrollDevice'])->name('app.smart-attendance.devices.enroll');
+        Route::post('/app/smart-attendance/devices/{device}/rotate', [SmartAttendanceController::class, 'rotateDevice'])->name('app.smart-attendance.devices.rotate');
+        Route::post('/app/smart-attendance/devices/{device}/revoke', [SmartAttendanceController::class, 'revokeDevice'])->name('app.smart-attendance.devices.revoke');
+
+        Route::get('/ess/my-id-card', [EmployeeIdentityController::class, 'myCard'])->name('ess.my-id-card');
+        Route::get('/ess/attendance-verify/pending', [SmartAttendanceController::class, 'myPendingJson'])->name('ess.attendance-verify.pending');
+        Route::get('/ess/attendance-verify/{verification}', [SmartAttendanceController::class, 'showPendingVerification'])->name('ess.attendance-verify.show');
+        Route::post('/ess/attendance-verify/{verification}/complete', [SmartAttendanceController::class, 'completePendingVerification'])->name('ess.attendance-verify.complete');
+    });
+
     // Portal Pelamar Kerja
     Route::middleware('account:applicant')->prefix('career')->name('applicant.')->group(function (): void {
         Route::get('/', [AppPortalController::class, 'applicantDashboard'])->name('dashboard');
@@ -398,6 +439,7 @@ Route::middleware('auth')->group(function (): void {
     // Portal Superadmin Platform (Terisolasi dari data operasional tenant)
     Route::middleware('account:superadmin')->prefix('superadmin')->name('superadmin.')->group(function (): void {
         Route::get('/', [AppPortalController::class, 'superadminDashboard'])->name('dashboard');
+    Route::get('/tenants', [AppPortalController::class, 'superadminTenants'])->name('tenants.index');
         Route::get('/settings', [SuperadminPlatformController::class, 'settings'])->name('settings');
         Route::patch('/settings/rate-bounds', [SuperadminPlatformController::class, 'updatePlatformBounds'])->name('settings.rate-bounds');
         Route::post('/settings/plans', [SuperadminPlatformController::class, 'savePlan'])->name('settings.plans.save');

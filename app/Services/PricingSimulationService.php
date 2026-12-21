@@ -289,4 +289,56 @@ class PricingSimulationService
             'notes' => "Draft dihasilkan dari skenario simulator #{$scenario->id} ({$scenario->name}) — belum dipublikasikan.",
         ]);
     }
+
+    /**
+     * Simulate optional hardware procurement, installation, configuration & maintenance services (Checkpoint 7H.17).
+     * Strictly isolated from active billing; never hardcodes mandatory hardware purchases or commercial prices.
+     *
+     * @param  list<array<string, mixed>>  $items
+     * @return array<string, int|string>
+     */
+    public static function simulateOptionalHardwareServices(array $items): array
+    {
+        $recurringAddonRev = 0;
+        $oneTimeHardwareRev = 0;
+        $oneTimeInstallRev = 0;
+        $hardwareCost = 0;
+        $installCost = 0;
+        $maintenanceCost = 0;
+
+        foreach ($items as $item) {
+            $qty = max(0, (int) ($item['quantity'] ?? 0));
+            $chargeType = (string) ($item['charge_type'] ?? 'one_time_hardware');
+            $unitPrice = max(0, (int) ($item['unit_price_idr'] ?? 0));
+            $unitCost = max(0, (int) ($item['unit_cost_idr'] ?? 0));
+
+            if ($chargeType === 'monthly_addon' || $chargeType === 'annual_maintenance') {
+                $monthlyPrice = $chargeType === 'annual_maintenance' ? intdiv($unitPrice, 12) : $unitPrice;
+                $monthlyCost = $chargeType === 'annual_maintenance' ? intdiv($unitCost, 12) : $unitCost;
+                $recurringAddonRev += $qty * $monthlyPrice;
+                $maintenanceCost += $qty * $monthlyCost;
+            } elseif ($chargeType === 'one_time_installation') {
+                $oneTimeInstallRev += $qty * $unitPrice;
+                $installCost += $qty * $unitCost;
+            } elseif ($chargeType === 'one_time_hardware') {
+                $oneTimeHardwareRev += $qty * $unitPrice;
+                $hardwareCost += $qty * $unitCost;
+            }
+        }
+
+        $totalRev = $recurringAddonRev + $oneTimeHardwareRev + $oneTimeInstallRev;
+        $totalCost = $hardwareCost + $installCost + $maintenanceCost;
+
+        return [
+            'recurring_addon_revenue' => $recurringAddonRev,
+            'one_time_hardware_revenue' => $oneTimeHardwareRev,
+            'one_time_installation_revenue' => $oneTimeInstallRev,
+            'hardware_procurement_cost' => $hardwareCost,
+            'installation_cost' => $installCost,
+            'maintenance_cost' => $maintenanceCost,
+            'total_service_revenue' => $totalRev,
+            'total_service_cost' => $totalCost,
+            'estimated_gross_profit' => $totalRev - $totalCost,
+        ];
+    }
 }

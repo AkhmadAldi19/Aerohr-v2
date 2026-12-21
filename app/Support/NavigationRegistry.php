@@ -28,8 +28,8 @@ class NavigationRegistry
                     'heading' => __('nav.group_superadmin'),
                     'items' => [
                         ['label' => __('nav.overview'), 'url' => route('superadmin.dashboard'), 'icon' => 'layout-dashboard', 'active' => request()->routeIs('superadmin.dashboard')],
-                        ['label' => __('nav.tenant_management'), 'url' => route('superadmin.dashboard').'#tenants', 'icon' => 'building-2', 'active' => false],
-                        ['label' => __('nav.subscription_billing'), 'url' => route('superadmin.dashboard').'#billing', 'icon' => 'credit-card', 'active' => false],
+                        ['label' => __('nav.tenant_management'), 'url' => route('superadmin.tenants.index'), 'icon' => 'building-2', 'active' => request()->routeIs('superadmin.tenants.*')],
+                        ['label' => __('nav.subscription_billing'), 'url' => route('superadmin.billing.index'), 'icon' => 'credit-card', 'active' => request()->routeIs('superadmin.billing.*')],
                         ['label' => __('nav.platform_settings'), 'url' => route('superadmin.settings'), 'icon' => 'sliders', 'active' => request()->routeIs('superadmin.settings')],
                         ['label' => __('nav.system_monitoring'), 'url' => route('superadmin.monitoring'), 'icon' => 'activity', 'active' => request()->routeIs('superadmin.monitoring')],
                     ],

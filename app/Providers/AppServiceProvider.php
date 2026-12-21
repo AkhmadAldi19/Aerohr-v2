@@ -2,6 +2,7 @@
 
 namespace App\Providers;
 
+use App\Models\AttendanceDevice;
 use App\Models\IntegrationConfig;
 use App\Models\PlatformSetting;
 use Carbon\Carbon;
@@ -65,6 +66,35 @@ class AppServiceProvider extends ServiceProvider
             }
 
             return Limit::perMinute($limit)->by($bucket);
+        });
+
+        // Phase 7H-H2: Layered Kiosk Rate Limiter (Device-specific for verified kiosks; strict IP cap for unauthenticated/invalid traffic)
+        RateLimiter::for('kiosk-scan', function (Request $request): Limit {
+            $ipBucket = 'kiosk-ip:'.($request->ip() ?? 'unknown');
+            $code = trim((string) ($request->header('X-Aero-Device-Code') ?: $request->input('device_code', '')));
+            $secret = trim((string) ($request->header('X-Aero-Device-Secret') ?: $request->input('device_secret', '')));
+
+            if ($code === '' || $secret === '') {
+                return Limit::perMinute(30)->by($ipBucket);
+            }
+
+            try {
+                if (Schema::hasTable('attendance_devices')) {
+                    $dev = AttendanceDevice::withoutTenantScope()
+                        ->where('device_code', $code)
+                        ->where('is_active', true)
+                        ->whereNull('revoked_at')
+                        ->first(['id', 'tenant_id', 'secret_hash']);
+
+                    if ($dev && hash_equals($dev->secret_hash, hash_hmac('sha256', $secret, (string) config('app.key')))) {
+                        return Limit::perMinute(120)->by('kiosk-tenant:'.$dev->tenant_id.':device:'.$dev->id);
+                    }
+                }
+            } catch (\Throwable) {
+                // Fall back to strict IP bucket
+            }
+
+            return Limit::perMinute(30)->by($ipBucket);
         });
 
         if (request()->header('X-Forwarded-Proto') === 'https' || str_contains((string) request()->getHost(), 'lhr.life') || str_contains((string) request()->getHost(), 'trycloudflare.com')) {
