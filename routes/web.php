@@ -10,6 +10,7 @@ use App\Http\Controllers\CompanyAssetV2Controller;
 use App\Http\Controllers\DataManagementV5Controller;
 use App\Http\Controllers\EmployeeDirectoryController;
 use App\Http\Controllers\EmployeeIdentityController;
+use App\Http\Controllers\EnterpriseDocumentController;
 use App\Http\Controllers\EssOperationsController;
 use App\Http\Controllers\FactoryOperationsController;
 use App\Http\Controllers\FoundationPlaceholderController;
@@ -41,6 +42,11 @@ Route::get('/health', HealthCheckController::class)->middleware('throttle:60,1')
 Route::get('/verify-id/{token}', [EmployeeIdentityController::class, 'publicVerify'])
     ->middleware('throttle:60,1')
     ->name('public.verify-id');
+
+// Phase 7I: Public QR Official Document Verification (Minimum disclosure, throttled, no-store, noindex)
+Route::get('/verify-doc/{token}', [EnterpriseDocumentController::class, 'publicVerify'])
+    ->middleware('throttle:60,1')
+    ->name('documents.public-verify');
 
 // Phase 7H: Dedicated Kiosk Mode (Restricted Device Auth via X-Aero-Device-Code & X-Aero-Device-Secret; NOT HR/Owner session)
 Route::get('/kiosk', [SmartAttendanceController::class, 'kioskView'])->name('kiosk.scanner');
@@ -231,10 +237,12 @@ Route::middleware('auth')->group(function (): void {
             });
         });
 
-        // Unified Reporting Center (10 Jenis Laporan dengan RBAC, Module Entitlement & Audit Log)
+        // Unified Enterprise Reporting Center & PDF Engine (Phase 7I — RBAC, Module Entitlement, Print Preview, PDF/XLSX/CSV & Audit Log)
         Route::middleware('module:reports_basic')->group(function (): void {
-            Route::get('/reports', [ReportingCenterController::class, 'index'])->name('reports.index');
-            Route::get('/reports/export/{type}', [ReportingCenterController::class, 'export'])->name('reports.export');
+            Route::get('/reports', [EnterpriseDocumentController::class, 'reportsIndex'])->name('reports.index');
+            Route::get('/reports/{type}/preview', [EnterpriseDocumentController::class, 'reportPreview'])->name('reports.preview');
+            Route::get('/reports/{type}/pdf', [EnterpriseDocumentController::class, 'reportPdf'])->name('reports.pdf');
+            Route::get('/reports/export/{type}', [EnterpriseDocumentController::class, 'reportSpreadsheet'])->name('reports.export');
         });
 
         // Phase 4: Operational Activity Log, Append-Only Security Audit Trail & Safe Reminder Automations
@@ -427,6 +435,26 @@ Route::middleware('auth')->group(function (): void {
         Route::get('/ess/attendance-verify/pending', [SmartAttendanceController::class, 'myPendingJson'])->name('ess.attendance-verify.pending');
         Route::get('/ess/attendance-verify/{verification}', [SmartAttendanceController::class, 'showPendingVerification'])->name('ess.attendance-verify.show');
         Route::post('/ess/attendance-verify/{verification}/complete', [SmartAttendanceController::class, 'completePendingVerification'])->name('ess.attendance-verify.complete');
+
+        // Phase 7I: Employee Biodata PDF, Single/Batch Digital ID Card PDF, Payslip PDF, Document Branding & Official HR Document Lifecycle
+        Route::get('/app/employees/{member}/biodata-pdf', [EnterpriseDocumentController::class, 'employeeBiodataPdf'])->name('app.employees.biodata-pdf');
+        Route::get('/app/employees/{member}/id-card/pdf', [EnterpriseDocumentController::class, 'employeeIdCardPdf'])->name('app.employees.id-card.pdf');
+        Route::post('/app/id-cards/batch-pdf', [EnterpriseDocumentController::class, 'batchIdCardsPdf'])->name('app.id-cards.batch-pdf');
+        Route::get('/app/payslips/{payrollItem}/pdf', [EnterpriseDocumentController::class, 'payslipPdf'])->name('app.payslips.pdf');
+
+        Route::get('/app/documents/settings', [EnterpriseDocumentController::class, 'settingsIndex'])->name('app.documents.settings');
+        Route::post('/app/documents/settings', [EnterpriseDocumentController::class, 'saveSettings'])->name('app.documents.settings.save');
+        Route::post('/app/documents/signatories', [EnterpriseDocumentController::class, 'storeSignatory'])->name('app.documents.signatories.store');
+
+        Route::get('/app/documents', [EnterpriseDocumentController::class, 'documentsIndex'])->name('app.documents.index');
+        Route::post('/app/documents', [EnterpriseDocumentController::class, 'storeDraft'])->name('app.documents.store');
+        Route::get('/app/documents/{document}/preview', [EnterpriseDocumentController::class, 'previewDocument'])->name('app.documents.preview');
+        Route::get('/app/documents/{document}/download', [EnterpriseDocumentController::class, 'downloadDocumentPdf'])->name('app.documents.download');
+        Route::post('/app/documents/{document}/submit', [EnterpriseDocumentController::class, 'submitDocument'])->name('app.documents.submit');
+        Route::post('/app/documents/{document}/approve', [EnterpriseDocumentController::class, 'approveDocument'])->name('app.documents.approve');
+        Route::post('/app/documents/{document}/issue', [EnterpriseDocumentController::class, 'issueDocument'])->name('app.documents.issue');
+        Route::post('/app/documents/{document}/revise', [EnterpriseDocumentController::class, 'reviseDocument'])->name('app.documents.revise');
+        Route::post('/app/documents/{document}/void', [EnterpriseDocumentController::class, 'voidDocument'])->name('app.documents.void');
     });
 
     // Portal Pelamar Kerja

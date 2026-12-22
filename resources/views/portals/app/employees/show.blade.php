@@ -29,7 +29,13 @@
             <a href="{{ route('app.employees.id-card.print', $member) }}" target="_blank" class="px-3.5 py-2 rounded-xl bg-[#0066FF] hover:bg-[#0052CC] text-white font-semibold">
                 Kartu ID Digital (CR80)
             </a>
+            <a href="{{ route('app.employees.id-card.pdf', $member) }}" class="px-3 py-2 rounded-xl border border-[#0066FF] text-[#0066FF] font-semibold">
+                ID Card PDF
+            </a>
         @endif
+        <a href="{{ route('app.employees.biodata-pdf', $member) }}" class="px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 font-semibold">
+            Biodata PDF
+        </a>
         @if (! empty($canManageIdentity) && ! empty($hasCardTable))
             <form method="POST" action="{{ route('app.employees.id-card.issue', $member) }}">
                 @csrf
