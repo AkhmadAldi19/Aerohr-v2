@@ -1,10 +1,12 @@
 <?php
 
+use App\Http\Controllers\AdvancedRecruitmentController;
 use App\Http\Controllers\AppPortalController;
 use App\Http\Controllers\ApprovalCenterController;
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\BillingV2Controller;
 use App\Http\Controllers\CalendarV2Controller;
+use App\Http\Controllers\CandidatePortalController;
 use App\Http\Controllers\CommunicationHubController;
 use App\Http\Controllers\CompanyAssetV2Controller;
 use App\Http\Controllers\DataManagementV5Controller;
@@ -195,14 +197,38 @@ Route::middleware('auth')->group(function (): void {
             Route::post('/payroll/{payrollRun}/pay', [PayrollV2Controller::class, 'pay'])->name('payroll.pay');
         });
 
-        // Rekrutmen AI (HR Staff boleh bantu screening; Publish Lowongan & 1-Klik Onboard khusus HR Manager & Owner)
+        // Rekrutmen ATS Enterprise (Phase 7J + Backward-Compatible Phase 1-7I Routes)
         Route::middleware(['module:recruitment', 'permission:recruitment.assist,recruitment.manage'])->group(function (): void {
             Route::get('/recruitment', [RecruitmentV2Controller::class, 'index'])->name('recruitment.index');
+            Route::get('/recruitment/vacancies/{vacancy}', [AdvancedRecruitmentController::class, 'vacancyWorkspace'])->name('recruitment.vacancies.show');
+            Route::get('/recruitment/assessments', [AdvancedRecruitmentController::class, 'assessmentsIndex'])->name('recruitment.assessments.index');
+            Route::post('/recruitment/manpower', [AdvancedRecruitmentController::class, 'storeManpower'])->name('recruitment.manpower.store');
+            Route::post('/recruitment/applications/{application}/screening-draft', [AdvancedRecruitmentController::class, 'saveScreeningDraft'])->name('recruitment.screening.draft');
+            Route::post('/recruitment/vacancies/{vacancy}/bulk-screening', [AdvancedRecruitmentController::class, 'finalizeBulkScreening'])->name('recruitment.screening.bulk');
+            Route::post('/recruitment/applications/{application}/invite-assessment', [AdvancedRecruitmentController::class, 'inviteAssessment'])->name('recruitment.assessments.invite');
+            Route::post('/recruitment/attempts/{attempt}/grade', [AdvancedRecruitmentController::class, 'gradeAttempt'])->name('recruitment.attempts.grade');
+            Route::post('/recruitment/applications/{application}/interviews', [AdvancedRecruitmentController::class, 'scheduleInterview'])->name('recruitment.interviews.schedule');
+            Route::post('/recruitment/interviews/{schedule}/scorecard', [AdvancedRecruitmentController::class, 'submitScorecard'])->name('recruitment.interviews.scorecard');
             Route::patch('/recruitment/applications/{application}', [RecruitmentV2Controller::class, 'updateStage'])->name('recruitment.applications.stage');
             Route::post('/recruitment/applications/{application}/validate-onboarding', [RecruitmentV2Controller::class, 'validateOnboarding'])->middleware('module:onboarding')->name('recruitment.applications.validate-onboarding');
+            Route::post('/recruitment/onboarding/{checklist}/item', [AdvancedRecruitmentController::class, 'updateOnboardingItem'])->middleware('module:onboarding')->name('recruitment.onboarding.item');
         });
         Route::middleware(['module:recruitment', 'permission:recruitment.manage'])->group(function (): void {
             Route::post('/recruitment/jobs', [RecruitmentV2Controller::class, 'storeJob'])->name('recruitment.jobs.store');
+            Route::post('/recruitment/manpower/{manpowerRequest}/approve', [AdvancedRecruitmentController::class, 'approveManpower'])->name('recruitment.manpower.approve');
+            Route::post('/recruitment/manpower/{manpowerRequest}/create-vacancy', [AdvancedRecruitmentController::class, 'createVacancyFromManpower'])->name('recruitment.manpower.create-vacancy');
+            Route::post('/recruitment/vacancies/{vacancy}/close', [AdvancedRecruitmentController::class, 'closeVacancy'])->name('recruitment.vacancies.close');
+            Route::post('/recruitment/questions', [AdvancedRecruitmentController::class, 'storeQuestion'])->name('recruitment.questions.store');
+            Route::post('/recruitment/assessments', [AdvancedRecruitmentController::class, 'storeAssessment'])->name('recruitment.assessments.store');
+            Route::post('/recruitment/applications/{application}/final-selection', [AdvancedRecruitmentController::class, 'recordFinalSelection'])->name('recruitment.final-selection');
+            Route::post('/recruitment/applications/{application}/offers', [AdvancedRecruitmentController::class, 'createOffer'])->name('recruitment.offers.store');
+            Route::post('/recruitment/offers/{offer}/{action}', [AdvancedRecruitmentController::class, 'transitionOffer'])->name('recruitment.offers.transition');
+            Route::post('/recruitment/applications/{application}/medical', [AdvancedRecruitmentController::class, 'updateMedical'])->name('recruitment.medical.update');
+            Route::post('/recruitment/applications/{application}/onboarding/init', [AdvancedRecruitmentController::class, 'initOnboarding'])->middleware('module:onboarding')->name('recruitment.onboarding.init');
+            Route::post('/recruitment/applications/{application}/activate', [AdvancedRecruitmentController::class, 'activateEmployee'])->middleware('module:onboarding')->name('recruitment.activate');
+            Route::post('/recruitment/activations/{activation}/complete-effective', [AdvancedRecruitmentController::class, 'completeEffectiveActivation'])->middleware('module:onboarding')->name('recruitment.activations.complete-effective');
+            Route::post('/recruitment/activations/{activation}/preboarding', [AdvancedRecruitmentController::class, 'managePreBoarding'])->middleware('module:onboarding')->name('recruitment.activations.preboarding');
+            Route::post('/recruitment/notifications/reconcile', [AdvancedRecruitmentController::class, 'reconcileNotifications'])->name('recruitment.notifications.reconcile');
             Route::post('/recruitment/applications/{application}/onboard', [RecruitmentV2Controller::class, 'onboard'])->middleware('module:onboarding')->name('recruitment.applications.onboard');
         });
 
@@ -462,6 +488,15 @@ Route::middleware('auth')->group(function (): void {
         Route::get('/', [AppPortalController::class, 'applicantDashboard'])->name('dashboard');
         Route::post('/apply/{jobOpening}', [RecruitmentV2Controller::class, 'applicantApply'])->name('apply');
         Route::post('/onboarding/{application}', [RecruitmentV2Controller::class, 'applicantSubmitOnboarding'])->name('onboarding.submit');
+        Route::post('/profile', [CandidatePortalController::class, 'updateProfile'])->name('profile.update');
+        Route::post('/assessments/{invitation}/start', [CandidatePortalController::class, 'startAssessment'])->name('assessments.start');
+        Route::get('/attempts/{attempt}', [CandidatePortalController::class, 'takeAssessment'])->name('assessments.take');
+        Route::post('/attempts/{attempt}/autosave', [CandidatePortalController::class, 'autosaveAnswer'])->name('assessments.autosave');
+        Route::post('/attempts/{attempt}/submit', [CandidatePortalController::class, 'submitAssessment'])->name('assessments.submit');
+        Route::post('/interviews/{schedule}/respond', [CandidatePortalController::class, 'respondInterview'])->name('interviews.respond');
+        Route::post('/offers/{offer}/respond', [CandidatePortalController::class, 'respondOffer'])->name('offers.respond');
+        Route::get('/offers/{offer}/download', [CandidatePortalController::class, 'downloadOfferPdf'])->name('offers.download');
+        Route::post('/onboarding-checklist/{checklist}/item', [CandidatePortalController::class, 'updateOnboardingItem'])->name('onboarding.item');
     });
 
     // Portal Superadmin Platform (Terisolasi dari data operasional tenant)

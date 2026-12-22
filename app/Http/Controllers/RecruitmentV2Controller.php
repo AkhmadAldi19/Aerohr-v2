@@ -24,13 +24,29 @@ class RecruitmentV2Controller extends Controller
     public function index(Request $request): View
     {
         $tenant = $request->user()->tenant;
+        $search = trim((string) $request->query('q', ''));
+        $deptId = $request->query('department_id');
+        $statusFilter = $request->query('status');
+        $has7j = \Illuminate\Support\Facades\Schema::hasTable('manpower_requests');
+
+        $jobsQuery = JobOpening::query()
+            ->with(['department', 'applications.applicant'])
+            ->withCount('applications')
+            ->where('tenant_id', $tenant->id)
+            ->when($search !== '', fn ($q) => $q->where(fn ($sub) => $sub->where('title', 'like', "%{$search}%")->orWhere('location', 'like', "%{$search}%")))
+            ->when($deptId, fn ($q) => $q->where('department_id', (int) $deptId))
+            ->when($statusFilter && $has7j, fn ($q) => $q->where('status', $statusFilter))
+            ->latest();
 
         return view('portals.app.recruitment.index', [
             'user' => $request->user(),
             'tenant' => $tenant,
+            'has7j' => $has7j,
             'departments' => Department::query()->where('tenant_id', $tenant->id)->orderBy('name')->get(),
-            'jobs' => JobOpening::query()->with('department')->withCount('applications')->where('tenant_id', $tenant->id)->latest()->get(),
+            'jobs' => $jobsQuery->get(),
             'applications' => JobApplication::query()->with(['jobOpening.department', 'applicant', 'validator'])->where('tenant_id', $tenant->id)->orderByDesc('ai_score')->latest()->get(),
+            'manpowerCount' => $has7j ? \App\Models\ManpowerRequest::where('tenant_id', $tenant->id)->count() : 0,
+            'assessmentCount' => $has7j ? \App\Models\Assessment::where('tenant_id', $tenant->id)->count() : 0,
         ]);
     }
 
@@ -459,19 +475,31 @@ class RecruitmentV2Controller extends Controller
             ? $request->file('cv')->store("applicant-cvs/{$jobOpening->tenant_id}", 'local')
             : null;
 
-        $score = min(98, max(78, 84 + (strlen((string) ($validated['cover_note'] ?? '')) % 14)));
+        $profile = \Illuminate\Support\Facades\Schema::hasTable('candidate_profiles')
+            ? \App\Models\CandidateProfile::where('user_id', $request->user()->id)->first()
+            : null;
+        $match = \App\Services\RecruitmentWorkflowService::computeExplainableMatch($jobOpening, $profile);
+        $score = $match['score'] !== null ? (int) round($match['score']) : 0;
+
+        $attrs = [
+            'tenant_id' => $jobOpening->tenant_id,
+            'ai_score' => $score,
+            'stage' => 'Screening',
+            'cover_note' => $validated['cover_note'] ?? 'Tertarik bergabung dan berkontribusi di posisi ini.',
+            'cv_path' => $cvPath,
+        ];
+        if (\Illuminate\Support\Facades\Schema::hasColumn('job_applications', 'ats_status')) {
+            $attrs['ats_status'] = 'submitted';
+            $attrs['match_score'] = $match['score'];
+            $attrs['match_breakdown'] = $match;
+            $attrs['match_version'] = \App\Services\RecruitmentWorkflowService::MATCH_ENGINE_VERSION;
+        }
 
         JobApplication::query()->firstOrCreate(
             ['job_opening_id' => $jobOpening->id, 'applicant_id' => $request->user()->id],
-            [
-                'tenant_id' => $jobOpening->tenant_id,
-                'ai_score' => $score,
-                'stage' => 'Screening',
-                'cover_note' => $validated['cover_note'] ?? 'Tertarik bergabung dan berkontribusi di posisi ini.',
-                'cv_path' => $cvPath,
-            ],
+            $attrs,
         );
 
-        return back()->with('success', "Lamaran untuk posisi {$jobOpening->title} berhasil dikirim! (AI Match: {$score}%)");
+        return back()->with('success', "Lamaran untuk posisi {$jobOpening->title} berhasil dikirim!");
     }
 }

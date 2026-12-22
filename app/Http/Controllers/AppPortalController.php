@@ -351,11 +351,19 @@ class AppPortalController extends Controller
     public function applicantDashboard(Request $request): View
     {
         $user = $request->user();
+        $has7j = \Illuminate\Support\Facades\Schema::hasTable('candidate_profiles');
         $openJobs = JobOpening::query()->with(['tenant', 'department'])->where('is_open', true)->latest()->get();
-        $myApplications = JobApplication::query()->with(['jobOpening.tenant', 'jobOpening.department'])->where('applicant_id', $user->id)->latest()->get();
+        $relations = ['jobOpening.tenant', 'jobOpening.department'];
+        if ($has7j) {
+            $relations = array_merge($relations, ['assessmentInvitations.assessment', 'assessmentInvitations.attempts', 'interviewSchedules', 'offers.officialDocument', 'onboardingChecklistRecord']);
+        }
+        $myApplications = JobApplication::query()->with($relations)->where('applicant_id', $user->id)->latest()->get();
+        $profile = $has7j ? \App\Models\CandidateProfile::where('user_id', $user->id)->first() : null;
 
         return view('portals.applicant.dashboard', [
             'user' => $user,
+            'has7j' => $has7j,
+            'profile' => $profile,
             'openJobs' => $openJobs,
             'myApplications' => $myApplications,
             'appliedJobIds' => $myApplications->pluck('job_opening_id')->all(),
