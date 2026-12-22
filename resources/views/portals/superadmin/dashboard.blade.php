@@ -10,20 +10,47 @@
         <p class="text-sm text-[#475569] dark:text-slate-400 mt-0.5">Kelola seluruh perusahaan klien (tenant), paket langganan, kuota karyawan, dan status aktif.</p>
     </div>
 
-    <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
-        <div class="aero-card p-5">
-            <p class="text-xs font-semibold text-[#475569] dark:text-slate-400">Total Perusahaan (Tenant)</p>
-            <p class="text-2xl font-extrabold text-[#0B132B] dark:text-white mt-1.5 tabular-nums">{{ $tenants->count() }}</p>
-        </div>
-        <div class="aero-card p-5">
-            <p class="text-xs font-semibold text-[#475569] dark:text-slate-400">Tenant Aktif</p>
-            <p class="text-2xl font-extrabold text-emerald-600 dark:text-emerald-400 mt-1.5 tabular-nums">{{ $tenants->where('is_active', true)->count() }}</p>
-        </div>
-        <div class="aero-card p-5">
-            <p class="text-xs font-semibold text-[#475569] dark:text-slate-400">Total Pengguna Terkelola</p>
-            <p class="text-2xl font-extrabold text-[#0066FF] mt-1.5 tabular-nums">{{ $tenants->sum('users_count') }}</p>
-        </div>
-    </div>
+    @php
+        $totalTenants = $tenants->count();
+        $activeTenants = $tenants->where('is_active', true)->count();
+        $totalManagedUsers = $tenants->sum('users_count');
+        $unpaidSaasInvoices = $invoices->where('status', '!=', 'Lunas')->count();
+    @endphp
+
+    <x-dashboard.kpi-grid :cols="4">
+        <x-dashboard.kpi-primary
+            label="Total Perusahaan (Tenant)"
+            :value="$totalTenants"
+            icon="building-2"
+            accent="blue"
+            description="Perusahaan terdaftar di platform"
+        />
+        <x-dashboard.kpi-progress
+            label="Tenant Aktif"
+            :actual="$activeTenants"
+            :target="$totalTenants"
+            unit="tenant"
+            variant="circular"
+            accent="green"
+            icon="shield-check"
+            empty-label="Belum ada tenant terdaftar"
+        />
+        <x-dashboard.kpi-standard
+            label="Total Pengguna Terkelola"
+            :value="number_format($totalManagedUsers, 0, ',', '.')"
+            icon="users"
+            accent="cyan"
+            description="Seluruh akun lintas tenant"
+        />
+        <x-dashboard.kpi-standard
+            label="Tagihan SaaS Belum Lunas"
+            :value="$unpaidSaasInvoices"
+            icon="receipt"
+            :accent="$unpaidSaasInvoices > 0 ? 'orange' : 'green'"
+            :status="$unpaidSaasInvoices > 0 ? 'Perlu Verifikasi' : 'Semua Lunas'"
+            :description="'Dari total ' . $invoices->count() . ' invoice'"
+        />
+    </x-dashboard.kpi-grid>
 
     <div class="aero-card overflow-hidden">
         <div class="p-5 border-b border-slate-100 dark:border-slate-800">

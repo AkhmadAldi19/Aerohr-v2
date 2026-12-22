@@ -36,6 +36,49 @@
         </div>
     @endif
 
+    @php
+        $candPendingAssessments = ! empty($has7j)
+            ? $myApplications->sum(fn ($a) => ($a->assessmentInvitations ?? collect())->whereIn('status', ['invited', 'in_progress'])->count())
+            : 0;
+        $candUpcomingInterviews = ! empty($has7j)
+            ? $myApplications->sum(fn ($a) => ($a->interviewSchedules ?? collect())->whereIn('status', ['scheduled', 'confirmed', 'rescheduled'])->count())
+            : 0;
+        $candActiveOffers = ! empty($has7j)
+            ? $myApplications->sum(fn ($a) => ($a->offers ?? collect())->whereIn('status', ['issued', 'accepted', 'negotiation_requested'])->count())
+            : 0;
+    @endphp
+
+    <x-dashboard.kpi-grid :cols="4">
+        <x-dashboard.kpi-primary
+            label="Lamaran Saya"
+            :value="$myApplications->count()"
+            icon="briefcase"
+            accent="blue"
+            description="Status independen per lowongan"
+        />
+        <x-dashboard.kpi-standard
+            label="Asesmen Menunggu"
+            :value="$candPendingAssessments"
+            icon="clipboard-check"
+            :accent="$candPendingAssessments > 0 ? 'purple' : 'slate'"
+            description="Undangan tes online aktif"
+        />
+        <x-dashboard.kpi-standard
+            label="Jadwal Interview"
+            :value="$candUpcomingInterviews"
+            icon="calendar-clock"
+            :accent="$candUpcomingInterviews > 0 ? 'orange' : 'slate'"
+            description="Konfirmasi atau hadir wawancara"
+        />
+        <x-dashboard.kpi-standard
+            label="Penawaran / Offering"
+            :value="$candActiveOffers"
+            icon="award"
+            :accent="$candActiveOffers > 0 ? 'green' : 'slate'"
+            description="Dokumen offering resmi"
+        />
+    </x-dashboard.kpi-grid>
+
     {{-- Candidate Action Center & Independent Multi-Application Timeline (7J.29 & 7J.30) --}}
     <div class="aero-card p-5 space-y-4">
         <div class="flex items-center justify-between">

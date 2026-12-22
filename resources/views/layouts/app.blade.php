@@ -155,7 +155,7 @@
     </aside>
 
     {{-- Right Main Content Shell --}}
-    <div id="v2ContentShell" class="flex-1 flex flex-col min-w-0">
+    <div id="v2ContentShell" class="flex-1 flex flex-col min-w-0 lg:pl-[252px]">
         {{-- Enterprise Topbar --}}
         <header class="sticky top-0 z-30 h-16 bg-[var(--bg-surface)]/95 backdrop-blur-md border-b border-[var(--border-subtle)] px-4 sm:px-6 flex items-center justify-between gap-4">
             <div class="flex items-center gap-3 flex-1 min-w-0">

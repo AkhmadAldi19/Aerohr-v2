@@ -75,6 +75,22 @@
     --z-sidebar: 50;
     --z-modal: 60;
     --z-toast: 70;
+
+    /* Phase 7K Semantic Dashboard KPI Tokens (WCAG 2.2 AA Accessible) */
+    --kpi-blue: #2563EB;
+    --kpi-green: #16A34A;
+    --kpi-orange: #EA580C;
+    --kpi-red: #DC2626;
+    --kpi-purple: #9333EA;
+    --kpi-cyan: #0891B2;
+    --kpi-slate: #475569;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .aero-kpi-transition {
+        transition: none !important;
+        animation: none !important;
+    }
 }
 
 .dark {

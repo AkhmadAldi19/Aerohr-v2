@@ -19,24 +19,47 @@
             </div>
         </div>
 
-        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-            <div class="aero-card p-5">
-                <p class="text-xs font-semibold text-[#475569] dark:text-slate-400">Karyawan Aktif / Kuota</p>
-                <p class="text-2xl font-extrabold text-[#0B132B] dark:text-white mt-1 tabular-nums">{{ $employees->count() }} <span class="text-sm font-medium text-slate-400">/ {{ $tenant->max_employees }}</span></p>
-            </div>
-            <div class="aero-card p-5">
-                <p class="text-xs font-semibold text-[#475569] dark:text-slate-400">Komitmen Payroll Bulanan</p>
-                <p class="text-2xl font-extrabold text-[#0066FF] mt-1 tabular-nums">Rp {{ number_format($totalPayrollEstimate / 1000000, 1, ',', '.') }} Jt</p>
-            </div>
-            <div class="aero-card p-5">
-                <p class="text-xs font-semibold text-[#475569] dark:text-slate-400">Rata-rata KPI Perusahaan</p>
-                <p class="text-2xl font-extrabold text-emerald-600 dark:text-emerald-400 mt-1 tabular-nums">{{ $roleData['avgKpi'] ?? 0 }}%</p>
-            </div>
-            <div class="aero-card p-5">
-                <p class="text-xs font-semibold text-[#475569] dark:text-slate-400">Keputusan Payroll / Tagihan</p>
-                <p class="text-2xl font-extrabold text-[#FFA000] mt-1 tabular-nums">{{ ($roleData['pendingOwnerPayrolls']?->count() ?? 0) + ($roleData['unpaidInvoicesCount'] ?? 0) }} Item</p>
-            </div>
-        </div>
+        <x-dashboard.kpi-grid :cols="4">
+            <x-dashboard.kpi-primary
+                label="Komitmen Payroll Bulanan"
+                :value="'Rp ' . number_format($totalPayrollEstimate / 1000000, 1, ',', '.') . ' Jt'"
+                icon="wallet"
+                accent="purple"
+                description="Estimasi gaji pokok aktif"
+                :href="route('app.payroll.index')"
+            />
+            <x-dashboard.kpi-progress
+                label="Karyawan Aktif / Kuota"
+                :actual="$employees->count()"
+                :target="$tenant->max_employees"
+                unit="staf"
+                variant="linear"
+                accent="blue"
+                icon="users"
+                :href="route('app.employees.index')"
+                empty-label="Kuota karyawan belum diatur"
+            />
+            <x-dashboard.kpi-progress
+                label="Rata-rata KPI Perusahaan"
+                :actual="$departments->count() ? ($roleData['avgKpi'] ?? 0) : null"
+                :target="$departments->count() ? 100 : null"
+                unit="poin"
+                variant="circular"
+                accent="green"
+                icon="trending-up"
+                :href="route('app.roles')"
+                empty-label="Belum ada data departemen"
+            />
+            @php $ownerPending = ($roleData['pendingOwnerPayrolls']?->count() ?? 0) + ($roleData['unpaidInvoicesCount'] ?? 0); @endphp
+            <x-dashboard.kpi-standard
+                label="Keputusan Payroll / Tagihan"
+                :value="$ownerPending . ' Item'"
+                icon="check-circle-2"
+                :accent="$ownerPending > 0 ? 'orange' : 'green'"
+                :status="$ownerPending > 0 ? 'Menunggu Persetujuan' : 'Terkendali'"
+                :href="route('app.billing.index')"
+            />
+        </x-dashboard.kpi-grid>
 
         <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 text-xs">
             <div class="lg:col-span-7 aero-card p-5 space-y-3">
@@ -92,12 +115,69 @@
             </div>
         </div>
 
-        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-            <div class="aero-card p-5"><p class="text-xs text-slate-400 font-semibold">Total Karyawan Aktif</p><p class="text-2xl font-extrabold mt-1 tabular-nums">{{ $employees->count() }}</p></div>
-            <div class="aero-card p-5"><p class="text-xs text-slate-400 font-semibold">Menunggu Final HR</p><p class="text-2xl font-extrabold text-[#FFA000] mt-1 tabular-nums">{{ $roleData['pendingHrApprovals'] ?? 0 }}</p></div>
-            <div class="aero-card p-5"><p class="text-xs text-slate-400 font-semibold">Kandidat Aktif ATS</p><p class="text-2xl font-extrabold text-[#0066FF] mt-1 tabular-nums">{{ $roleData['activeApplicants'] ?? 0 }}</p></div>
-            <div class="aero-card p-5"><p class="text-xs text-slate-400 font-semibold">Tugas HR Staff Perlu Review</p><p class="text-2xl font-extrabold text-purple-600 mt-1 tabular-nums">{{ $roleData['hrTasksToReview']?->count() ?? 0 }}</p></div>
-        </div>
+        <x-dashboard.kpi-grid :cols="4">
+            <x-dashboard.kpi-primary
+                label="Total Karyawan Aktif"
+                :value="$employees->count()"
+                icon="users"
+                accent="blue"
+                description="Personel aktif dalam cakupan tenant"
+                :href="route('app.employees.index')"
+            />
+            <x-dashboard.kpi-standard
+                label="Menunggu Final HR"
+                :value="$roleData['pendingHrApprovals'] ?? 0"
+                icon="clock"
+                :accent="($roleData['pendingHrApprovals'] ?? 0) > 0 ? 'orange' : 'green'"
+                description="Cuti, lembur & koreksi absensi"
+                :href="route('app.approvals.index')"
+            />
+            <x-dashboard.kpi-standard
+                label="Kandidat Aktif ATS"
+                :value="$roleData['activeApplicants'] ?? 0"
+                icon="briefcase"
+                accent="blue"
+                description="Pipeline rekrutmen & asesmen"
+                :href="route('app.recruitment.index')"
+            />
+            <x-dashboard.kpi-standard
+                label="Tugas HR Staff Perlu Review"
+                :value="$roleData['hrTasksToReview']?->count() ?? 0"
+                icon="clipboard-check"
+                accent="purple"
+                description="Supervisi operasional HR Staff"
+                :href="route('hr.workspace')"
+            />
+        </x-dashboard.kpi-grid>
+
+        <x-dashboard.kpi-grid :cols="3">
+            <x-dashboard.kpi-progress
+                label="Kehadiran Hari Ini"
+                :actual="$roleData['attendanceTodayCount'] ?? 0"
+                :target="$employees->count()"
+                unit="staf"
+                variant="linear"
+                accent="green"
+                icon="user-check"
+                empty-label="Belum ada karyawan aktif"
+            />
+            <x-dashboard.kpi-standard
+                label="Onboarding &amp; Pre-Boarding"
+                :value="$roleData['onboardingProgressCount'] ?? 0"
+                icon="user-plus"
+                accent="cyan"
+                description="Karyawan tahap Pre-Boarding / Probation"
+                :href="route('app.recruitment.index')"
+            />
+            <x-dashboard.kpi-standard
+                label="Kontrak Berakhir (&le; 30 Hari)"
+                :value="$roleData['expiringContractsCount'] ?? 0"
+                icon="file-text"
+                :accent="($roleData['expiringContractsCount'] ?? 0) > 0 ? 'orange' : 'green'"
+                description="Perlu tinjauan perpanjangan"
+                :href="route('app.employees.index')"
+            />
+        </x-dashboard.kpi-grid>
 
         <div class="grid grid-cols-1 lg:grid-cols-2 gap-5 text-xs">
             <div class="aero-card p-5 space-y-3">
@@ -140,12 +220,39 @@
             </div>
         </div>
 
-        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-            <div class="aero-card p-5"><p class="text-xs text-slate-400 font-semibold">Estimasi Gaji Pokok</p><p class="text-2xl font-extrabold text-[#0066FF] mt-1 tabular-nums">Rp {{ number_format($totalPayrollEstimate / 1000000, 1, ',', '.') }} Jt</p></div>
-            <div class="aero-card p-5"><p class="text-xs text-slate-400 font-semibold">Klaim Menunggu Proses</p><p class="text-2xl font-extrabold text-[#FFA000] mt-1 tabular-nums">{{ $roleData['pendingClaims']?->count() ?? 0 }}</p></div>
-            <div class="aero-card p-5"><p class="text-xs text-slate-400 font-semibold">Belum Ada No. Rekening</p><p class="text-2xl font-extrabold {{ ($roleData['missingBankCount'] ?? 0) > 0 ? 'text-rose-600' : 'text-emerald-600' }} mt-1 tabular-nums">{{ $roleData['missingBankCount'] ?? 0 }} Staf</p></div>
-            <div class="aero-card p-5"><p class="text-xs text-slate-400 font-semibold">Tagihan SaaS Belum Lunas</p><p class="text-2xl font-extrabold mt-1 tabular-nums">{{ $roleData['unpaidInvoices']?->count() ?? 0 }} Invoice</p></div>
-        </div>
+        <x-dashboard.kpi-grid :cols="4">
+            <x-dashboard.kpi-primary
+                label="Estimasi Gaji Pokok"
+                :value="'Rp ' . number_format($totalPayrollEstimate / 1000000, 1, ',', '.') . ' Jt'"
+                icon="wallet"
+                accent="purple"
+                description="Komitmen payroll periode aktif"
+                :href="route('app.payroll.index')"
+            />
+            <x-dashboard.kpi-standard
+                label="Klaim Menunggu Proses"
+                :value="$roleData['pendingClaims']?->count() ?? 0"
+                icon="receipt"
+                :accent="($roleData['pendingClaims']?->count() ?? 0) > 0 ? 'orange' : 'green'"
+                description="Antrean reimbursement karyawan"
+                :href="route('app.approvals.index', ['tab' => 'claims'])"
+            />
+            <x-dashboard.kpi-standard
+                label="Belum Ada No. Rekening"
+                :value="($roleData['missingBankCount'] ?? 0) . ' Staf'"
+                icon="credit-card"
+                :accent="($roleData['missingBankCount'] ?? 0) > 0 ? 'red' : 'green'"
+                :status="($roleData['missingBankCount'] ?? 0) > 0 ? 'Perlu Lengkapi' : 'Lengkap'"
+            />
+            <x-dashboard.kpi-standard
+                label="Tagihan SaaS Belum Lunas"
+                :value="($roleData['unpaidInvoices']?->count() ?? 0) . ' Invoice'"
+                icon="alert-triangle"
+                :accent="(($roleData['unpaidInvoices']?->count() ?? 0) + ($roleData['failedTransfersCount'] ?? 0)) > 0 ? 'orange' : 'green'"
+                :description="'Transfer gagal: ' . ($roleData['failedTransfersCount'] ?? 0) . ' • Menunggu Owner: ' . ($roleData['pendingApprovalPayrollsCount'] ?? 0)"
+                :href="route('app.billing.index')"
+            />
+        </x-dashboard.kpi-grid>
 
         <div class="aero-card p-5 space-y-3 text-xs">
             <div class="flex justify-between items-center"><h2 class="text-sm font-bold">Antrean Klaim &amp; Reimbursement</h2><a href="{{ route('app.approvals.index', ['tab' => 'claims']) }}" class="text-[#0066FF] font-semibold">Proses Klaim &rarr;</a></div>
@@ -175,12 +282,42 @@
             </div>
         </div>
 
-        <div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
-            <div class="aero-card p-5"><p class="text-xs text-slate-400 font-semibold">Anggota Divisi</p><p class="text-2xl font-extrabold mt-1 tabular-nums">{{ $employees->count() }}</p></div>
-            <div class="aero-card p-5"><p class="text-xs text-slate-400 font-semibold">Hadir Hari Ini</p><p class="text-2xl font-extrabold text-emerald-600 mt-1 tabular-nums">{{ $roleData['teamAttendanceToday'] ?? 0 }}</p></div>
-            <div class="aero-card p-5"><p class="text-xs text-slate-400 font-semibold">Approval L1 Menunggu</p><p class="text-2xl font-extrabold text-[#FFA000] mt-1 tabular-nums">{{ $roleData['pendingL1'] ?? 0 }}</p></div>
-            <div class="aero-card p-5"><p class="text-xs text-slate-400 font-semibold">Work Request Masuk</p><p class="text-2xl font-extrabold text-[#0066FF] mt-1 tabular-nums">{{ $roleData['incomingWorkRequests']?->count() ?? 0 }}</p></div>
-        </div>
+        <x-dashboard.kpi-grid :cols="4">
+            <x-dashboard.kpi-primary
+                label="Anggota Divisi"
+                :value="$employees->count()"
+                icon="users"
+                accent="blue"
+                description="Tim aktif dalam cakupan divisi"
+                :href="route('tasks.index', ['view' => 'team'])"
+            />
+            <x-dashboard.kpi-progress
+                label="Hadir Hari Ini"
+                :actual="$roleData['teamAttendanceToday'] ?? 0"
+                :target="$employees->count()"
+                unit="staf"
+                variant="circular"
+                accent="green"
+                icon="user-check"
+                empty-label="Belum ada anggota divisi"
+            />
+            <x-dashboard.kpi-standard
+                label="Approval L1 Menunggu"
+                :value="$roleData['pendingL1'] ?? 0"
+                icon="check-circle-2"
+                :accent="($roleData['pendingL1'] ?? 0) > 0 ? 'orange' : 'green'"
+                description="Cuti & klaim bawahan langsung"
+                :href="route('app.approvals.index')"
+            />
+            <x-dashboard.kpi-standard
+                label="Work Request Masuk"
+                :value="$roleData['incomingWorkRequests']?->count() ?? 0"
+                icon="arrow-left-right"
+                accent="purple"
+                :description="'Tugas tim overdue: ' . ($roleData['overdueTeamTasksCount'] ?? 0)"
+                :href="route('work-requests.index', ['box' => 'incoming'])"
+            />
+        </x-dashboard.kpi-grid>
 
         <div class="grid grid-cols-1 lg:grid-cols-2 gap-5 text-xs">
             <div class="aero-card p-5 space-y-2.5">
@@ -227,15 +364,115 @@
             </div>
         </div>
 
-        <div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
-            <div class="aero-card p-5"><p class="text-xs text-slate-400 font-semibold">Output / Target Shift</p><p class="text-xl font-extrabold text-[#0066FF] mt-1 tabular-nums">{{ number_format($actualOut) }} / {{ number_format($plan?->target_output ?? 0) }}</p></div>
-            <div class="aero-card p-5"><p class="text-xs text-slate-400 font-semibold">Kendala Terbuka</p><p class="text-2xl font-extrabold text-[#FFA000] mt-1 tabular-nums">{{ $roleData['openFactoryIssues']?->count() ?? 0 }}</p></div>
-            <div class="aero-card p-5"><p class="text-xs text-slate-400 font-semibold">Insiden K3 Aktif</p><p class="text-2xl font-extrabold text-rose-600 mt-1 tabular-nums">{{ $roleData['openSafetyIncidents'] ?? 0 }}</p></div>
-            <div class="aero-card p-5"><p class="text-xs text-slate-400 font-semibold">Status Handover Terakhir</p><p class="text-sm font-extrabold text-emerald-600 mt-2">{{ $roleData['latestHandover']?->status ?? 'Belum Ada' }}</p></div>
+        <x-dashboard.kpi-grid :cols="4">
+            <x-dashboard.kpi-progress
+                label="Output / Target Shift"
+                :actual="$plan ? $actualOut : null"
+                :target="$plan?->target_output"
+                unit="unit"
+                variant="linear"
+                accent="cyan"
+                icon="factory"
+                :href="route('factory.monitoring')"
+                empty-label="Target shift belum ditetapkan"
+            />
+            <x-dashboard.kpi-standard
+                label="Kendala Terbuka"
+                :value="$roleData['openFactoryIssues']?->count() ?? 0"
+                icon="wrench"
+                :accent="($roleData['openFactoryIssues']?->count() ?? 0) > 0 ? 'orange' : 'green'"
+                :description="'Downtime hari ini: ' . ($roleData['totalDowntimeToday'] ?? 0) . ' menit'"
+                :href="route('factory.checklist')"
+            />
+            <x-dashboard.kpi-standard
+                label="Insiden K3 Aktif"
+                :value="$roleData['openSafetyIncidents'] ?? 0"
+                icon="shield-alert"
+                :accent="($roleData['openSafetyIncidents'] ?? 0) > 0 ? 'red' : 'green'"
+                :status="($roleData['openSafetyIncidents'] ?? 0) > 0 ? 'Prioritas Keselamatan' : 'Aman'"
+                :href="route('factory.safety')"
+            />
+            <x-dashboard.kpi-standard
+                label="Status Handover Terakhir"
+                :value="$roleData['latestHandover']?->status ?? 'Belum Ada'"
+                icon="repeat"
+                :accent="$roleData['latestHandover'] ? 'green' : 'slate'"
+                description="Serah terima antar shift"
+                :href="route('factory.handover')"
+            />
+        </x-dashboard.kpi-grid>
+    </div>
+
+{{-- 6. HR STAFF: Dedicated Operational HR Workspace Dashboard (7K.11) --}}
+@elseif ($roleSlug === 'hr_staff')
+    <div class="space-y-5">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div>
+                <span class="text-xs font-bold uppercase tracking-wider text-[#0066FF]">HR Operations &amp; Administration</span>
+                <h1 class="text-2xl font-bold text-[#0B132B] dark:text-white mt-1">HR Staff Dashboard — {{ $user->name }}</h1>
+                <p class="text-sm text-[#475569] dark:text-slate-400">Kelola administrasi karyawan, verifikasi dokumen onboarding, koreksi absensi &amp; tugas operasional HR.</p>
+            </div>
+            <div class="flex flex-wrap gap-2 text-xs">
+                <a href="{{ route('hr.workspace') }}" class="px-4 py-2 rounded-xl bg-[#0066FF] text-white font-semibold">Buka HR Workspace</a>
+                <a href="{{ route('app.recruitment.index') }}" class="px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-700 font-semibold">Rekrutmen</a>
+            </div>
+        </div>
+
+        <x-dashboard.kpi-grid :cols="4">
+            <x-dashboard.kpi-primary
+                label="Tugas Operasional HR"
+                :value="$roleData['hrOpsTasks']?->count() ?? 0"
+                icon="clipboard-list"
+                accent="blue"
+                description="Tugas aktif di HR Workspace"
+                :href="route('hr.workspace')"
+            />
+            <x-dashboard.kpi-standard
+                label="Dokumen Onboarding Pending"
+                :value="$roleData['pendingOnboardingDocs'] ?? 0"
+                icon="file-check"
+                :accent="($roleData['pendingOnboardingDocs'] ?? 0) > 0 ? 'orange' : 'green'"
+                description="Menunggu verifikasi berkas"
+                :href="route('app.recruitment.index')"
+            />
+            <x-dashboard.kpi-standard
+                label="Koreksi Absensi Menunggu"
+                :value="$roleData['pendingAttendanceCorrections'] ?? 0"
+                icon="calendar-clock"
+                :accent="($roleData['pendingAttendanceCorrections'] ?? 0) > 0 ? 'orange' : 'green'"
+                description="Antrean administrasi absensi"
+                :href="route('app.approvals.index')"
+            />
+            <x-dashboard.kpi-standard
+                label="Tugas Overdue"
+                :value="$roleData['overdueTasksCount'] ?? 0"
+                icon="alert-triangle"
+                :accent="($roleData['overdueTasksCount'] ?? 0) > 0 ? 'red' : 'green'"
+                :status="($roleData['overdueTasksCount'] ?? 0) > 0 ? 'Perlu Tindakan' : 'Tepat Waktu'"
+                :href="route('hr.workspace')"
+            />
+        </x-dashboard.kpi-grid>
+
+        <div class="aero-card p-5 space-y-3 text-xs">
+            <div class="flex justify-between items-center">
+                <h2 class="text-sm font-bold text-[#0B132B] dark:text-white">Daftar Tugas HR Operasional Aktif</h2>
+                <a href="{{ route('hr.workspace') }}" class="text-[#0066FF] font-semibold hover:underline">Kelola di HR Workspace &rarr;</a>
+            </div>
+            @forelse ($roleData['hrOpsTasks'] ?? [] as $task)
+                <div class="p-3 rounded-xl bg-[#F0F5FF] dark:bg-[#111C3A] flex justify-between items-center gap-2">
+                    <div>
+                        <p class="font-bold text-[#0B132B] dark:text-white">{{ $task->title }}</p>
+                        <p class="text-[11px] text-slate-400">Prioritas: {{ $task->priority ?? 'Normal' }} @if($task->due_date) &bull; Tenggat {{ $task->due_date->format('d M Y') }} @endif</p>
+                    </div>
+                    <span class="px-2.5 py-0.5 rounded-full bg-blue-500/15 text-blue-700 dark:text-blue-300 font-bold">{{ $task->status }}</span>
+                </div>
+            @empty
+                <p class="text-slate-400 py-4 text-center">Semua tugas operasional HR telah selesai.</p>
+            @endforelse
         </div>
     </div>
 
-{{-- 6. FALLBACK / HR STAFF / CUSTOM MANAGEMENT ROLES --}}
+{{-- 7. FALLBACK / CUSTOM MANAGEMENT ROLES --}}
 @else
     <div class="space-y-5">
         <div class="aero-card p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">

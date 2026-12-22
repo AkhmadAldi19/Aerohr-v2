@@ -67,44 +67,78 @@
         </div>
     </div>
 
-    {{-- 4 Quick Mobile-First Action Cards --}}
-    <div class="grid grid-cols-2 sm:grid-cols-4 gap-3.5 text-center">
-        <div class="aero-card p-4">
-            <p class="text-[11px] font-semibold text-[#475569] dark:text-slate-400">Jadwal Shift</p>
-            <p class="text-sm font-extrabold text-[#0066FF] mt-1">{{ $user->workShift?->name ?? 'Reguler' }}</p>
-        </div>
-        <div class="aero-card p-4">
-            <p class="text-[11px] font-semibold text-[#475569] dark:text-slate-400">Kuota Cuti</p>
-            <p class="text-sm font-extrabold text-emerald-600 dark:text-emerald-400 mt-1 tabular-nums">{{ $user->annual_leave_quota }} Hari</p>
-        </div>
-        <a href="{{ route('ess.requests') }}" class="aero-card p-4 hover:border-[#0066FF] transition">
-            <p class="text-[11px] font-semibold text-[#475569] dark:text-slate-400">Pengajuan Aktif</p>
-            <p class="text-sm font-extrabold text-[#FFA000] mt-1 tabular-nums">{{ $pendingRequests ?? 0 }} Pending</p>
-        </a>
-        <a href="{{ route('ess.payslips.index') }}" class="aero-card p-4 hover:border-[#0066FF] transition">
-            <p class="text-[11px] font-semibold text-[#475569] dark:text-slate-400">Slip Gaji</p>
-            <p class="text-sm font-extrabold text-purple-600 dark:text-purple-400 mt-1">Lihat &amp; PDF</p>
-        </a>
+    {{-- 4 Quick Mobile-First Action KPI Cards --}}
+    <div class="grid grid-cols-2 sm:grid-cols-4 gap-3.5">
+        <x-dashboard.kpi-standard
+            label="Jadwal Shift"
+            :value="$user->workShift?->name ?? 'Reguler'"
+            icon="clock"
+            accent="blue"
+            class="p-4"
+        />
+        <x-dashboard.kpi-standard
+            label="Kuota Cuti"
+            :value="$user->annual_leave_quota . ' Hari'"
+            icon="calendar"
+            accent="green"
+            class="p-4"
+        />
+        <x-dashboard.kpi-standard
+            label="Pengajuan Aktif"
+            :value="($pendingRequests ?? 0) . ' Pending'"
+            icon="send"
+            :accent="($pendingRequests ?? 0) > 0 ? 'orange' : 'slate'"
+            :href="route('ess.requests')"
+            class="p-4 min-h-[44px]"
+        />
+        <x-dashboard.kpi-standard
+            label="Slip Gaji"
+            value="Lihat & PDF"
+            icon="wallet"
+            accent="purple"
+            :href="route('ess.payslips.index')"
+            class="p-4 min-h-[44px]"
+        />
     </div>
 
     {{-- Role-Specific Action Area: Simple Mobile-First Factory vs Office My Tasks --}}
     @if ($isFactory)
-        <div class="grid grid-cols-2 gap-3 text-xs">
-            <a href="{{ route('factory.instructions') }}" class="aero-card p-4 hover:border-[#0066FF] transition">
-                <p class="font-extrabold text-sm text-[#0066FF]">📋 Instruksi Kerja</p>
-                <p class="text-[11px] text-slate-400 mt-0.5">{{ $activeFactoryPlan?->sop_title ?? 'Lihat SOP & target shift' }}</p>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5 text-xs">
+            <a href="{{ route('factory.instructions') }}" data-kpi-card="factory-action" class="aero-card p-4 min-h-[72px] flex items-center gap-3.5 hover:border-cyan-500 focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-500 transition">
+                <div class="w-11 h-11 rounded-xl bg-cyan-50 dark:bg-cyan-500/15 border border-cyan-100 dark:border-cyan-500/25 text-cyan-700 dark:text-cyan-400 flex items-center justify-center shrink-0">
+                    <x-ui.nav-icon name="book-open" class="w-5 h-5" />
+                </div>
+                <div class="min-w-0">
+                    <p class="font-extrabold text-sm text-[var(--text-primary)]">Instruksi Kerja</p>
+                    <p class="text-[11px] text-[var(--text-muted)] mt-0.5 truncate">{{ $activeFactoryPlan?->sop_title ?? 'Lihat SOP & target shift' }}</p>
+                </div>
             </a>
-            <a href="{{ route('factory.checklist') }}" class="aero-card p-4 hover:border-[#0066FF] transition">
-                <p class="font-extrabold text-sm text-emerald-600">✅ Checklist &amp; Output</p>
-                <p class="text-[11px] text-slate-400 mt-0.5">Input hasil produksi &amp; kendala</p>
+            <a href="{{ route('factory.checklist') }}" data-kpi-card="factory-action" class="aero-card p-4 min-h-[72px] flex items-center gap-3.5 hover:border-emerald-500 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 transition">
+                <div class="w-11 h-11 rounded-xl bg-emerald-50 dark:bg-emerald-500/15 border border-emerald-100 dark:border-emerald-500/25 text-emerald-700 dark:text-emerald-400 flex items-center justify-center shrink-0">
+                    <x-ui.nav-icon name="list-checks" class="w-5 h-5" />
+                </div>
+                <div class="min-w-0">
+                    <p class="font-extrabold text-sm text-[var(--text-primary)]">Checklist &amp; Output</p>
+                    <p class="text-[11px] text-[var(--text-muted)] mt-0.5">Input hasil produksi &amp; kendala</p>
+                </div>
             </a>
-            <a href="{{ route('factory.safety') }}" class="aero-card p-4 hover:border-rose-500 transition">
-                <p class="font-extrabold text-sm text-rose-600">⚠️ Laporan K3</p>
-                <p class="text-[11px] text-slate-400 mt-0.5">Lapor bahaya / Near Miss</p>
+            <a href="{{ route('factory.safety') }}" data-kpi-card="factory-action" class="aero-card p-4 min-h-[72px] flex items-center gap-3.5 border-rose-200 dark:border-rose-900/50 hover:border-rose-500 focus:outline-none focus-visible:ring-2 focus-visible:ring-rose-500 transition">
+                <div class="w-11 h-11 rounded-xl bg-rose-50 dark:bg-rose-500/15 border border-rose-100 dark:border-rose-500/25 text-rose-700 dark:text-rose-400 flex items-center justify-center shrink-0">
+                    <x-ui.nav-icon name="shield-alert" class="w-5 h-5" />
+                </div>
+                <div class="min-w-0">
+                    <p class="font-extrabold text-sm text-rose-700 dark:text-rose-400">Laporan K3</p>
+                    <p class="text-[11px] text-[var(--text-muted)] mt-0.5">Lapor bahaya / Near Miss</p>
+                </div>
             </a>
-            <a href="{{ route('factory.handover') }}" class="aero-card p-4 hover:border-[#0066FF] transition">
-                <p class="font-extrabold text-sm text-[#FFA000]">🔄 Serah Terima Shift</p>
-                <p class="text-[11px] text-slate-400 mt-0.5">Konfirmasi &amp; catatan shift</p>
+            <a href="{{ route('factory.handover') }}" data-kpi-card="factory-action" class="aero-card p-4 min-h-[72px] flex items-center gap-3.5 hover:border-orange-500 focus:outline-none focus-visible:ring-2 focus-visible:ring-orange-500 transition">
+                <div class="w-11 h-11 rounded-xl bg-orange-50 dark:bg-orange-500/15 border border-orange-100 dark:border-orange-500/25 text-orange-700 dark:text-orange-400 flex items-center justify-center shrink-0">
+                    <x-ui.nav-icon name="repeat" class="w-5 h-5" />
+                </div>
+                <div class="min-w-0">
+                    <p class="font-extrabold text-sm text-[var(--text-primary)]">Serah Terima Shift</p>
+                    <p class="text-[11px] text-[var(--text-muted)] mt-0.5">Konfirmasi &amp; catatan shift</p>
+                </div>
             </a>
         </div>
     @else
