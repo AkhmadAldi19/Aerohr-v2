@@ -76,6 +76,70 @@
                         @endforelse
                     </div>
                 </div>
+
+                {{-- Phase 7M: Employee Self-Service Employment & Contract (Strict Privacy: zero internal HR notes or confidential comments) --}}
+                @if (! empty($hasContractTables))
+                    <div id="my-contracts" class="aero-card p-6 space-y-4 text-xs">
+                        <div>
+                            <h2 class="text-base font-bold text-[#0B132B] dark:text-white">Kepegawaian &amp; Kontrak Saya</h2>
+                            <p class="text-[11px] text-[#475569] dark:text-slate-400 mt-0.5">Ringkasan perjanjian kerja, masa training/probation, dokumen yang diizinkan, serta ringkasan evaluasi resmi Anda.</p>
+                        </div>
+
+                        <div class="divide-y divide-slate-100 dark:divide-slate-800">
+                            @forelse ($myContracts as $mc)
+                                <div class="py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                                    <div>
+                                        <p class="font-bold text-[#0B132B] dark:text-white">{{ $mc->contract_number }} &bull; {{ $mc->agreementTypeLabel() }}</p>
+                                        <p class="text-[11px] text-[#475569] dark:text-slate-400">
+                                            Berlaku: {{ $mc->start_date?->format('d M Y') }} &ndash; {{ $mc->end_date ? $mc->end_date->format('d M Y') : 'Tidak Terbatas (Tetap)' }} &bull; Status: <strong>{{ $mc->statusLabel() }}</strong>
+                                        </p>
+                                        @if ($mc->employee_visible_notes)
+                                            <p class="text-[11px] text-slate-600 dark:text-slate-300 mt-1">{{ $mc->employee_visible_notes }}</p>
+                                        @endif
+                                    </div>
+                                    <div class="flex items-center gap-2 shrink-0">
+                                        <a href="{{ route('app.contracts.show', $mc) }}" class="px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 font-semibold">Detail</a>
+                                        <a href="{{ route('app.contracts.pdf', ['contract' => $mc->id, 'type' => 'summary']) }}" class="px-2.5 py-1.5 rounded-lg bg-[#0066FF] text-white font-semibold">PDF</a>
+                                    </div>
+                                </div>
+                            @empty
+                                <p class="py-3 text-slate-400">Belum ada dokumen kontrak aktif yang dipublikasikan untuk akun Anda.</p>
+                            @endforelse
+                        </div>
+
+                        @if ($myLifecyclePeriods->isNotEmpty())
+                            <div class="pt-2 border-t border-slate-100 dark:border-slate-800 space-y-2">
+                                <p class="font-bold text-[#0B132B] dark:text-white">Periode Training &amp; Masa Percobaan</p>
+                                @foreach ($myLifecyclePeriods as $mlp)
+                                    <div class="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60">
+                                        <p class="font-semibold">{{ $mlp->title }} ({{ ucfirst($mlp->period_type) }}) &ndash; {{ $mlp->statusLabel() }}</p>
+                                        <p class="text-[11px] text-slate-500">{{ $mlp->start_date?->format('d M Y') }} &ndash; {{ $mlp->planned_end_date?->format('d M Y') }}</p>
+                                        @if ($mlp->employee_visible_summary)
+                                            <p class="mt-1 text-slate-600 dark:text-slate-300">{{ $mlp->employee_visible_summary }}</p>
+                                        @endif
+                                    </div>
+                                @endforeach
+                            </div>
+                        @endif
+
+                        @if ($myAuthorizedEvaluations->isNotEmpty())
+                            <div class="pt-2 border-t border-slate-100 dark:border-slate-800 space-y-2">
+                                <p class="font-bold text-[#0B132B] dark:text-white">Ringkasan Evaluasi Resmi</p>
+                                @foreach ($myAuthorizedEvaluations as $mev)
+                                    <div class="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60">
+                                        <div class="flex justify-between">
+                                            <span class="font-semibold">{{ $mev->period_label }}</span>
+                                            <span class="font-bold text-[#0066FF]">Skor: {{ $mev->weighted_score ?? '-' }}</span>
+                                        </div>
+                                        @if ($mev->employee_visible_summary)
+                                            <p class="mt-1 text-slate-600 dark:text-slate-300">{{ $mev->employee_visible_summary }}</p>
+                                        @endif
+                                    </div>
+                                @endforeach
+                            </div>
+                        @endif
+                    </div>
+                @endif
             @endif
         </div>
 

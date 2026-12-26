@@ -130,6 +130,19 @@ class HrisSuiteV3Controller extends Controller
             'onboarding_stage' => ['required', Rule::in(['Pre-Boarding', 'Probation', 'Aktif', 'Offboarding'])],
         ]);
 
+        // Source-of-truth guard: if an authoritative active EmployeeContract exists in Phase 7M,
+        // preserve active contract consistency and avoid silent conflicting dual-write overwrites.
+        if (\App\Services\ContractCompatibilityService::hasPhase7MSchema()
+            && \App\Models\EmployeeContract::forTenant((int) $user->tenant_id)
+                ->where('user_id', $member->id)
+                ->where('status', \App\Models\EmployeeContract::STATUS_ACTIVE)
+                ->exists()) {
+            $member->update(['onboarding_stage' => $validated['onboarding_stage']]);
+            ActivityNotificationService::audit($user, 'employee.lifecycle_updated', $member->name, "Stage: {$validated['onboarding_stage']} (kontrak aktif dikelola melalui Modul Kontrak Phase 7M)", 'User', $member->id);
+
+            return back()->with('success', "Stage onboarding {$member->name} diperbarui. Perubahan jenis/tanggal kontrak aktif dilakukan melalui Manajemen Kontrak agar tetap konsisten.");
+        }
+
         $member->update($validated);
         ActivityNotificationService::audit($user, 'employee.lifecycle_updated', $member->name, "{$validated['contract_type']} | Stage: {$validated['onboarding_stage']}", 'User', $member->id);
 

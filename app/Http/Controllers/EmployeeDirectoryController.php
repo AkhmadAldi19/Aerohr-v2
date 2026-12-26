@@ -117,6 +117,17 @@ class EmployeeDirectoryController extends Controller
             'roles' => CompanyRole::query()->where('tenant_id', $tenant->id)->orderByDesc('is_system')->orderBy('id')->get(),
             'shifts' => WorkShift::query()->where('tenant_id', $tenant->id)->where('is_active', true)->orderBy('start_time')->get(),
             'managers' => User::query()->where('tenant_id', $tenant->id)->where('id', '!=', $member->id)->orderBy('name')->get(),
+            'hasContractTables' => Schema::hasTable('employee_contracts'),
+            'currentContractSummary' => app(\App\Services\ContractCompatibilityService::class)->resolveCurrentForEmployee($member),
+            'employeeContracts' => Schema::hasTable('employee_contracts')
+                ? \App\Models\EmployeeContract::forTenant($tenant->id)->where('user_id', $member->id)->orderByDesc('start_date')->orderByDesc('id')->get()
+                : collect(),
+            'employeeLifecyclePeriods' => Schema::hasTable('employee_lifecycle_periods')
+                ? \App\Models\EmployeeLifecyclePeriod::forTenant($tenant->id)->where('user_id', $member->id)->orderByDesc('start_date')->get()
+                : collect(),
+            'employeeEvaluations' => Schema::hasTable('contract_evaluations')
+                ? \App\Models\ContractEvaluation::forTenant($tenant->id)->with('evaluator:id,name')->where('user_id', $member->id)->latest('id')->get()
+                : collect(),
         ]);
     }
 

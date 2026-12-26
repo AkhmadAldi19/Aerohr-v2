@@ -43,6 +43,7 @@ return [
     // HR Manager
     'hr_dashboard' => 'Dashboard HR',
     'employee_management' => 'Manajemen Karyawan',
+    'contract_lifecycle' => 'Kontrak & Masa Percobaan',
     'attendance_scheduling' => 'Absensi & Jadwal',
     'leave_requests' => 'Cuti & Pengajuan',
     'recruitment_onboarding' => 'Rekrutmen & Onboarding',

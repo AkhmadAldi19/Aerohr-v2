@@ -10,6 +10,7 @@ use App\Http\Controllers\CandidatePortalController;
 use App\Http\Controllers\CommunicationHubController;
 use App\Http\Controllers\CompanyAssetV2Controller;
 use App\Http\Controllers\DataManagementV5Controller;
+use App\Http\Controllers\ContractLifecycleController;
 use App\Http\Controllers\EmployeeDirectoryController;
 use App\Http\Controllers\EmployeeIdentityController;
 use App\Http\Controllers\EnterpriseDocumentController;
@@ -130,6 +131,33 @@ Route::middleware('auth')->group(function (): void {
     // Portal Manajemen Adaptif (Owner, HR Manager, HR Staff, Finance/Payroll, Manager Kantor, Mandor Pabrik, Custom Roles)
     Route::middleware(['account:company', 'tenant.isolated'])->prefix('app')->name('app.')->group(function (): void {
         Route::get('/', [AppPortalController::class, 'dashboard'])->name('dashboard');
+
+        // Phase 7M: Employee Contract Lifecycle, Training/Probation, Evaluations, Renewals, Smart Alerts & Reports
+        Route::prefix('contracts')->name('contracts.')->group(function (): void {
+            Route::get('/', [ContractLifecycleController::class, 'overview'])->name('overview');
+            Route::get('/list', [ContractLifecycleController::class, 'index'])->name('index');
+            Route::get('/create', [ContractLifecycleController::class, 'create'])->name('create');
+            Route::post('/', [ContractLifecycleController::class, 'store'])->name('store');
+            Route::get('/lifecycle', [ContractLifecycleController::class, 'lifecycle'])->name('lifecycle');
+            Route::post('/lifecycle', [ContractLifecycleController::class, 'storeLifecyclePeriod'])->name('lifecycle.store');
+            Route::patch('/lifecycle/{period}', [ContractLifecycleController::class, 'updateLifecyclePeriod'])->name('lifecycle.update');
+            Route::get('/evaluations', [ContractLifecycleController::class, 'evaluations'])->name('evaluations');
+            Route::post('/evaluations', [ContractLifecycleController::class, 'storeEvaluation'])->name('evaluations.store');
+            Route::get('/renewals', [ContractLifecycleController::class, 'renewals'])->name('renewals');
+            Route::post('/renewals', [ContractLifecycleController::class, 'storeRenewal'])->name('renewals.store');
+            Route::post('/renewals/{renewal}/decide', [ContractLifecycleController::class, 'decideRenewal'])->name('renewals.decide');
+            Route::get('/reminders', [ContractLifecycleController::class, 'reminderSettings'])->name('reminders');
+            Route::put('/reminders', [ContractLifecycleController::class, 'updateReminderSettings'])->name('reminders.update');
+            Route::post('/reminders/run', [ContractLifecycleController::class, 'runRemindersNow'])->name('reminders.run');
+            Route::get('/reports', [ContractLifecycleController::class, 'reports'])->name('reports');
+            Route::post('/reconcile/{member}', [ContractLifecycleController::class, 'reconcileLegacy'])->whereNumber('member')->name('reconcile');
+            Route::get('/{contract}', [ContractLifecycleController::class, 'show'])->whereNumber('contract')->name('show');
+            Route::patch('/{contract}', [ContractLifecycleController::class, 'update'])->whereNumber('contract')->name('update');
+            Route::post('/{contract}/transition', [ContractLifecycleController::class, 'transition'])->whereNumber('contract')->name('transition');
+            Route::get('/{contract}/document', [ContractLifecycleController::class, 'downloadDocument'])->whereNumber('contract')->name('document');
+            Route::delete('/{contract}/document', [ContractLifecycleController::class, 'deleteDocument'])->whereNumber('contract')->name('document.delete');
+            Route::get('/{contract}/pdf', [ContractLifecycleController::class, 'exportPdf'])->whereNumber('contract')->name('pdf');
+        });
 
         // Karyawan & Log Karir (HR Staff diizinkan input/edit harian; Offboarding/PHK dibatasi HR Manager & Owner)
         Route::middleware('permission:employees.view,employees.create_edit,employees.manage')->group(function (): void {

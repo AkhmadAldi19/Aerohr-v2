@@ -24,9 +24,38 @@ class ProfileV2Controller extends Controller
             ? CompanyAsset::query()->where('tenant_id', $user->tenant_id)->where('assigned_to', $user->id)->where('status', 'Dipinjam')->latest()->get()
             : collect();
 
+        $hasContractTables = $user->account_type === 'company' && $user->tenant_id && \Illuminate\Support\Facades\Schema::hasTable('employee_contracts');
+        $myContracts = $hasContractTables
+            ? \App\Models\EmployeeContract::forTenant((int) $user->tenant_id)
+                ->where('user_id', $user->id)
+                ->whereIn('status', \App\Services\ContractLifecycleService::EMPLOYEE_VISIBLE_STATUSES)
+                ->orderByDesc('start_date')
+                ->orderByDesc('id')
+                ->get(['id', 'tenant_id', 'user_id', 'contract_number', 'agreement_type', 'agreement_label', 'start_date', 'end_date', 'duration_months', 'status', 'employee_visible_notes', 'document_path', 'document_original_name'])
+            : collect();
+        $myLifecyclePeriods = $hasContractTables && \Illuminate\Support\Facades\Schema::hasTable('employee_lifecycle_periods')
+            ? \App\Models\EmployeeLifecyclePeriod::forTenant((int) $user->tenant_id)
+                ->where('user_id', $user->id)
+                ->orderByDesc('start_date')
+                ->get(['id', 'period_type', 'title', 'start_date', 'planned_end_date', 'review_deadline', 'completion_date', 'status', 'employee_visible_summary'])
+            : collect();
+        $myAuthorizedEvaluations = $hasContractTables && \Illuminate\Support\Facades\Schema::hasTable('contract_evaluations')
+            ? \App\Models\ContractEvaluation::forTenant((int) $user->tenant_id)
+                ->where('user_id', $user->id)
+                ->where('status', 'finalized')
+                ->where('is_visible_to_employee', true)
+                ->latest('finalized_at')
+                ->get(['id', 'evaluation_type', 'period_label', 'weighted_score', 'employee_visible_summary', 'finalized_at'])
+            : collect();
+
         return view('portals.profile.show', [
             'user' => $user,
             'assignedAssets' => $assignedAssets,
+            'hasContractTables' => $hasContractTables,
+            'currentContractSummary' => $user->account_type === 'company' ? app(\App\Services\ContractCompatibilityService::class)->resolveCurrentForEmployee($user) : null,
+            'myContracts' => $myContracts,
+            'myLifecyclePeriods' => $myLifecyclePeriods,
+            'myAuthorizedEvaluations' => $myAuthorizedEvaluations,
         ]);
     }
 

@@ -85,6 +85,9 @@ class NavigationRegistry
             }
             if ($user->hasPermission('employees.manage')) {
                 $items[] = ['label' => __('nav.people_management'), 'url' => route('app.employees.index'), 'icon' => 'users', 'active' => request()->routeIs('app.employees*', 'app.attendance*', 'app.assets*', 'app.offboarding*', 'app.recruitment*')];
+                if (\App\Services\ContractCompatibilityService::hasPhase7MSchema()) {
+                    $items[] = ['label' => __('nav.contract_lifecycle'), 'url' => route('app.contracts.overview'), 'icon' => 'file-text', 'active' => request()->routeIs('app.contracts*')];
+                }
             }
             if ($user->hasAnyPermission(['leave.approve_final', 'payroll.approve_final'])) {
                 $items[] = ['label' => __('nav.approval_center'), 'url' => route('app.approvals.index'), 'icon' => 'check-circle-2', 'active' => request()->routeIs('app.approvals*', 'app.payroll*'), 'badge' => $pendingApprovalCount > 0 ? $pendingApprovalCount : null];
@@ -114,6 +117,9 @@ class NavigationRegistry
             ];
             if ($user->hasPermission('employees.manage')) {
                 $items[] = ['label' => __('nav.employee_management'), 'url' => route('app.employees.index'), 'icon' => 'users', 'active' => request()->routeIs('app.employees*', 'app.assets*', 'app.offboarding*', 'hr.workspace')];
+                if (\App\Services\ContractCompatibilityService::hasPhase7MSchema()) {
+                    $items[] = ['label' => __('nav.contract_lifecycle'), 'url' => route('app.contracts.overview'), 'icon' => 'file-text', 'active' => request()->routeIs('app.contracts*')];
+                }
             }
             if ($user->hasPermission('attendance.view_all')) {
                 $items[] = ['label' => __('nav.attendance_scheduling'), 'url' => route('app.attendance.index'), 'icon' => 'clock', 'active' => request()->routeIs('app.attendance*')];
@@ -151,6 +157,9 @@ class NavigationRegistry
             }
             if ($user->hasPermission('employees.create_edit')) {
                 $items[] = ['label' => __('nav.employee_administration'), 'url' => route('app.employees.index'), 'icon' => 'users', 'active' => request()->routeIs('app.employees*')];
+                if (\App\Services\ContractCompatibilityService::hasPhase7MSchema()) {
+                    $items[] = ['label' => __('nav.contract_lifecycle'), 'url' => route('app.contracts.overview'), 'icon' => 'file-text', 'active' => request()->routeIs('app.contracts*')];
+                }
             }
             if ($user->hasPermission('recruitment.assist') && self::canAccessModule($user, 'recruitment')) {
                 $items[] = ['label' => __('nav.recruitment_tasks'), 'url' => route('app.recruitment.index'), 'icon' => 'briefcase', 'active' => request()->routeIs('app.recruitment*')];
@@ -226,6 +235,9 @@ class NavigationRegistry
             }
             if ($user->hasPermission('performance.review_team') && self::canAccessModule($user, 'performance')) {
                 $items[] = ['label' => __('nav.team_performance'), 'url' => route('app.performance.index'), 'icon' => 'trending-up', 'active' => request()->routeIs('app.performance*')];
+                if (\App\Services\ContractCompatibilityService::hasPhase7MSchema()) {
+                    $items[] = ['label' => __('nav.contract_lifecycle'), 'url' => route('app.contracts.overview'), 'icon' => 'file-text', 'active' => request()->routeIs('app.contracts*')];
+                }
             }
 
             return [

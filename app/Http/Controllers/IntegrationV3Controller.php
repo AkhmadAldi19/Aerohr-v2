@@ -86,16 +86,21 @@ class IntegrationV3Controller extends Controller
         $threshold = now()->addDays(30)->toDateString();
         $count = 0;
 
-        // 1. Expiring employee contracts
-        $expiringContracts = User::where('tenant_id', $tenantId)
-            ->where('is_active', true)
-            ->whereNotNull('contract_end_date')
-            ->whereDate('contract_end_date', '<=', $threshold)
-            ->get();
+        // 1. Expiring employee contracts (delegate to Phase 7M idempotent engine when schema is available)
+        if (\App\Services\ContractCompatibilityService::hasPhase7MSchema()) {
+            $remStats = app(\App\Services\ContractReminderService::class)->processTenant((int) $tenantId, null, 'manual', false);
+            $count += (int) $remStats['sent'];
+        } else {
+            $expiringContracts = User::where('tenant_id', $tenantId)
+                ->where('is_active', true)
+                ->whereNotNull('contract_end_date')
+                ->whereDate('contract_end_date', '<=', $threshold)
+                ->get();
 
-        foreach ($expiringContracts as $emp) {
-            ActivityNotificationService::notifyPermissionHolders($tenantId, 'employees.manage', "Pengingat Kontrak: {$emp->name}", "Kontrak {$emp->contract_type} berakhir pada {$emp->contract_end_date->format('d M Y')}.", 'hr', route('hris.suite', ['tab' => 'documents']));
-            $count++;
+            foreach ($expiringContracts as $emp) {
+                ActivityNotificationService::notifyPermissionHolders($tenantId, 'employees.manage', "Pengingat Kontrak: {$emp->name}", "Kontrak {$emp->contract_type} berakhir pada {$emp->contract_end_date->format('d M Y')}.", 'hr', route('hris.suite', ['tab' => 'documents']));
+                $count++;
+            }
         }
 
         // 2. Expiring documents

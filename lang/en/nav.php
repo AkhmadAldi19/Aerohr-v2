@@ -43,6 +43,7 @@ return [
     // HR Manager
     'hr_dashboard' => 'HR Dashboard',
     'employee_management' => 'Employee Management',
+    'contract_lifecycle' => 'Contract Lifecycle',
     'attendance_scheduling' => 'Attendance & Scheduling',
     'leave_requests' => 'Leave & Requests',
     'recruitment_onboarding' => 'Recruitment & Onboarding',

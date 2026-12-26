@@ -215,4 +215,65 @@
         </div>
     </div>
 </div>
+
+{{-- Phase 7M: Employment & Contract Section --}}
+@if (! empty($hasContractTables))
+    <div id="employment-contract" class="aero-card p-6 space-y-4 mt-5 text-xs">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-100 dark:border-slate-800 pb-3">
+            <div>
+                <h2 class="text-base font-bold text-[#0B132B] dark:text-white">Kepegawaian &amp; Kontrak (Employment &amp; Contract)</h2>
+                <p class="text-[11px] text-[#475569] dark:text-slate-400">Ringkasan perjanjian kerja aktif, periode training/probation, riwayat kontrak, dan hasil evaluasi terotorisasi.</p>
+            </div>
+            @if (! empty($canManageIdentity))
+                <a href="{{ route('app.contracts.create', ['user_id' => $member->id]) }}" class="px-3.5 py-2 rounded-xl bg-[#0066FF] text-white font-semibold">
+                    + Buat Kontrak Baru
+                </a>
+            @endif
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
+            <div class="space-y-2">
+                <p class="font-bold text-[#0B132B] dark:text-white">Riwayat Kontrak ({{ $employeeContracts->count() }})</p>
+                @forelse ($employeeContracts as $ec)
+                    <div class="p-3 rounded-xl border border-slate-200/70 dark:border-slate-800 flex items-center justify-between gap-2">
+                        <div>
+                            <a href="{{ route('app.contracts.show', $ec) }}" class="font-bold text-[#0066FF] hover:underline">{{ $ec->contract_number }}</a>
+                            <p class="text-[11px] text-slate-500">{{ $ec->agreementTypeLabel() }} &bull; {{ $ec->start_date?->format('d M Y') }} &ndash; {{ $ec->end_date ? $ec->end_date->format('d M Y') : 'Tetap' }}</p>
+                        </div>
+                        <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 dark:bg-slate-800">{{ $ec->statusLabel() }}</span>
+                    </div>
+                @empty
+                    <p class="text-slate-400">Belum ada kontrak tercatat.</p>
+                @endforelse
+            </div>
+
+            <div class="space-y-2">
+                <p class="font-bold text-[#0B132B] dark:text-white">Training &amp; Probation ({{ $employeeLifecyclePeriods->count() }})</p>
+                @forelse ($employeeLifecyclePeriods as $lp)
+                    <div class="p-3 rounded-xl border border-slate-200/70 dark:border-slate-800">
+                        <p class="font-bold">{{ $lp->title }} <span class="text-[10px] uppercase text-indigo-600">({{ $lp->period_type }})</span></p>
+                        <p class="text-[11px] text-slate-500">{{ $lp->start_date?->format('d M Y') }} &ndash; {{ $lp->planned_end_date?->format('d M Y') }} &bull; {{ $lp->statusLabel() }}</p>
+                    </div>
+                @empty
+                    <p class="text-slate-400">Tidak ada periode training atau probation.</p>
+                @endforelse
+            </div>
+
+            <div class="space-y-2">
+                <p class="font-bold text-[#0B132B] dark:text-white">Evaluasi Terakhir ({{ $employeeEvaluations->count() }})</p>
+                @forelse ($employeeEvaluations->take(4) as $ev)
+                    <div class="p-3 rounded-xl border border-slate-200/70 dark:border-slate-800">
+                        <div class="flex justify-between">
+                            <span class="font-bold">{{ $ev->period_label }}</span>
+                            <span class="font-bold text-[#0066FF]">{{ $ev->weighted_score ?? 'Draft' }}</span>
+                        </div>
+                        <p class="text-[11px] text-slate-500">{{ ucfirst($ev->status) }} &bull; oleh {{ $ev->evaluator?->name }}</p>
+                    </div>
+                @empty
+                    <p class="text-slate-400">Belum ada evaluasi tercatat.</p>
+                @endforelse
+            </div>
+        </div>
+    </div>
+@endif
 @endsection

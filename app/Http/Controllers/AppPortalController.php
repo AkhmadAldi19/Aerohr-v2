@@ -80,7 +80,7 @@ class AppPortalController extends Controller
                 'activeApplicants' => JobApplication::where('tenant_id', $tenant->id)->whereNotIn('stage', ['Diterima', 'Ditolak'])->count(),
                 'hrTasksToReview' => ProjectTask::with('assignee')->where('tenant_id', $tenant->id)->where('task_kind', 'hr_ops')->where('status', 'Review')->get(),
                 'expiringCerts' => EmployeeCertification::with('employee')->where('tenant_id', $tenant->id)->whereNotNull('expires_at')->whereDate('expires_at', '<=', now()->addDays(30))->get(),
-                'expiringContractsCount' => User::where('tenant_id', $tenant->id)->where('account_type', 'company')->where('is_active', true)->whereNotNull('contract_end_date')->whereDate('contract_end_date', '<=', now()->addDays(30))->count(),
+                'expiringContractsCount' => app(\App\Services\ContractCompatibilityService::class)->countExpiringContracts((int) $tenant->id, now()->startOfDay(), 30),
                 'onboardingProgressCount' => User::where('tenant_id', $tenant->id)->where('account_type', 'company')->whereIn('onboarding_stage', ['Pre-Boarding', 'Probation'])->count(),
                 'attendanceTodayCount' => AttendanceLog::where('tenant_id', $tenant->id)->whereDate('attendance_date', now()->toDateString())->count(),
             ],

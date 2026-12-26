@@ -31,6 +31,9 @@ class DocumentLifecycleService
         '{compensation}',
         '{start_date}',
         '{offer_valid_until}',
+        '{contract_number}',
+        '{agreement_type}',
+        '{end_date}',
     ];
 
     /**
@@ -151,6 +154,36 @@ class DocumentLifecycleService
                 'opening' => 'Kepada Yth. {candidate_name}, kami dengan senang hati menyampaikan penawaran kerja dari {company_name}.',
                 'body' => 'Posisi yang ditawarkan: {vacancy_title} ({position}) pada divisi {department}. Rencana mulai kerja: {start_date}. Paket kompensasi: {compensation}. Penawaran ini berlaku hingga {offer_valid_until}.',
                 'closing' => 'Dokumen ini bersifat rahasia (Confidential). Mohon konfirmasi penerimaan penawaran melalui kanal resmi HR.',
+            ],
+            'contract_summary' => [
+                'key' => 'contract_summary',
+                'label' => 'Ringkasan Perjanjian Kerja (Phase 7M)',
+                'category' => 'contract_lifecycle',
+                'classification' => 'confidential',
+                'default_subject' => 'Ringkasan Perjanjian Kerja Karyawan',
+                'opening' => 'Ringkasan administratif perjanjian kerja yang dikelola pada {company_name} untuk:',
+                'body' => '{employee_name} (ID: {employee_code}), Jabatan {position} pada Divisi {department}. Referensi: {contract_number} ({agreement_type}), berlaku mulai {effective_date} hingga {end_date}.',
+                'closing' => 'Dokumen administratif ini dihasilkan dari AEROHR dan bukan pengganti kontrak tertandatangani secara hukum.',
+            ],
+            'contract_draft_renewal' => [
+                'key' => 'contract_draft_renewal',
+                'label' => 'Draft Perpanjangan Kontrak Kerja (Phase 7M)',
+                'category' => 'contract_lifecycle',
+                'classification' => 'confidential',
+                'default_subject' => 'Draft Perpanjangan / Transisi Perjanjian Kerja',
+                'opening' => 'Berdasarkan hasil tinjauan dan persetujuan internal {company_name}, disiapkan draft perpanjangan bagi:',
+                'body' => '{employee_name} (ID: {employee_code}), Jabatan {position} ({department}), referensi {contract_number} ({agreement_type}), periode {effective_date} s/d {end_date}.',
+                'closing' => 'STATUS DRAFT — Wajib ditinjau oleh HR/Legal perusahaan sebelum penandatanganan resmi oleh para pihak.',
+            ],
+            'contract_review_report' => [
+                'key' => 'contract_review_report',
+                'label' => 'Laporan Tinjauan & Evaluasi Kontrak (Phase 7M)',
+                'category' => 'contract_lifecycle',
+                'classification' => 'confidential',
+                'default_subject' => 'Laporan Tinjauan Kontrak & Evaluasi Karyawan',
+                'opening' => 'Laporan tinjauan siklus kontrak karyawan {company_name} untuk keperluan keputusan HR dan manajemen:',
+                'body' => 'Karyawan: {employee_name} ({employee_code}) — {position} / {department}. Kontrak: {contract_number} ({agreement_type}), periode {effective_date} s/d {end_date}.',
+                'closing' => 'Keputusan perpanjangan, transisi, atau pengakhiran selalu dilakukan oleh pejabat berwenang dan tidak diputuskan otomatis oleh sistem.',
             ],
         ];
     }
