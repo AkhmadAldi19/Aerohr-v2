@@ -359,6 +359,10 @@ class AppPortalController extends Controller
         }
         $myApplications = JobApplication::query()->with($relations)->where('applicant_id', $user->id)->latest()->get();
         $profile = $has7j ? \App\Models\CandidateProfile::where('user_id', $user->id)->first() : null;
+        $selectedVacancyId = $request->integer('vacancy');
+        $selectedVacancy = $selectedVacancyId > 0
+            ? app(\App\Services\WebsiteContentService::class)->findPublicVacancy($selectedVacancyId)
+            : null;
 
         return view('portals.applicant.dashboard', [
             'user' => $user,
@@ -367,6 +371,7 @@ class AppPortalController extends Controller
             'openJobs' => $openJobs,
             'myApplications' => $myApplications,
             'appliedJobIds' => $myApplications->pluck('job_opening_id')->all(),
+            'selectedVacancy' => $selectedVacancy,
         ]);
     }
 

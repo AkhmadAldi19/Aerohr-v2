@@ -17,6 +17,29 @@
         @endif
     </div>
 
+    @if (! empty($selectedVacancy))
+        <div class="aero-card p-5 border-blue-300 dark:border-blue-700 bg-blue-50/60 dark:bg-blue-950/30 flex flex-wrap items-center justify-between gap-4">
+            <div>
+                <span class="px-2.5 py-0.5 rounded-full bg-blue-600 text-white text-[10px] font-bold uppercase">Lowongan Dipilih dari Portal Karir</span>
+                <h2 class="text-base font-bold text-[#0B132B] dark:text-white mt-1.5">{{ $selectedVacancy->title }}</h2>
+                <p class="text-xs text-[#475569] dark:text-slate-300">
+                    {{ $selectedVacancy->tenant?->name }} &bull; {{ $selectedVacancy->location ?: 'Indonesia' }}
+                    @if ($selectedVacancy->employment_type) &bull; {{ $selectedVacancy->employment_type }} @endif
+                </p>
+            </div>
+            @if (in_array($selectedVacancy->id, $appliedJobIds, true))
+                <span class="px-4 py-2 rounded-xl bg-emerald-100 text-emerald-800 text-xs font-bold">Sudah Dilamar</span>
+            @else
+                <form method="POST" action="{{ route('applicant.apply', $selectedVacancy) }}">
+                    @csrf
+                    <button type="submit" class="px-5 py-2.5 rounded-xl bg-[#0066FF] hover:bg-blue-700 text-white text-xs font-bold cursor-pointer">
+                        Lamar Posisi Ini Sekarang &rarr;
+                    </button>
+                </form>
+            @endif
+        </div>
+    @endif
+
     {{-- Candidate Profile Drawer (7J.05 & 7J.28) --}}
     @if (! empty($has7j))
         <div id="candidate-profile-drawer" class="hidden aero-card p-5 space-y-3 text-xs">

@@ -35,6 +35,18 @@ class NavigationRegistry
                     ],
                 ],
                 [
+                    'heading' => __('nav.group_website_management'),
+                    'items' => [
+                        ['label' => __('nav.website_overview'), 'url' => route('superadmin.website.index'), 'icon' => 'globe', 'active' => request()->routeIs('superadmin.website.index')],
+                        ['label' => __('nav.website_sections'), 'url' => route('superadmin.website.sections'), 'icon' => 'layers', 'active' => request()->routeIs('superadmin.website.sections*')],
+                        ['label' => __('nav.website_articles'), 'url' => route('superadmin.website.articles'), 'icon' => 'book-open', 'active' => request()->routeIs('superadmin.website.articles*')],
+                        ['label' => __('nav.website_faqs'), 'url' => route('superadmin.website.faqs'), 'icon' => 'help-circle', 'active' => request()->routeIs('superadmin.website.faqs*')],
+                        ['label' => __('nav.website_media'), 'url' => route('superadmin.website.media'), 'icon' => 'image', 'active' => request()->routeIs('superadmin.website.media*')],
+                        ['label' => __('nav.website_leads'), 'url' => route('superadmin.website.leads'), 'icon' => 'inbox', 'active' => request()->routeIs('superadmin.website.leads*')],
+                        ['label' => __('nav.website_settings'), 'url' => route('superadmin.website.settings'), 'icon' => 'settings', 'active' => request()->routeIs('superadmin.website.settings*')],
+                    ],
+                ],
+                [
                     'heading' => __('nav.group_global'),
                     'items' => [
                         ['label' => __('nav.platform_calendar'), 'url' => route('calendar.index'), 'icon' => 'calendar', 'active' => request()->routeIs('calendar.*')],

@@ -3,6 +3,7 @@
 return [
     // Group Headings
     'group_superadmin' => 'SUPERADMIN PLATFORM',
+    'group_website_management' => 'WEBSITE MANAGEMENT',
     'group_applicant' => 'PORTAL PELAMAR',
     'group_owner' => 'EKSEKUTIF OWNER',
     'group_hr_manager' => 'MANAJEMEN HR',
@@ -21,6 +22,15 @@ return [
     'platform_settings' => 'Pengaturan Platform',
     'system_monitoring' => 'Monitoring Sistem',
     'platform_calendar' => 'Kalender Platform',
+
+    // Superadmin Website Management (Phase 7L)
+    'website_overview' => 'Ringkasan Website',
+    'website_sections' => 'Homepage & Section',
+    'website_articles' => 'Blog & Dokumentasi',
+    'website_faqs' => 'FAQ Dinamis',
+    'website_media' => 'Media Library',
+    'website_leads' => 'Demo Requests / Leads',
+    'website_settings' => 'SEO, Nav & Footer',
 
     // Owner
     'executive_dashboard' => 'Dashboard Eksekutif',

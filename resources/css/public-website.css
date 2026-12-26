@@ -1,0 +1,1394 @@
+@import 'tailwindcss';
+
+/* =========================================================================
+   AEROHR V2 — Phase 7L Scoped Public Website Design Layer
+   Visual Direction: HYBRID PREMIUM ENTERPRISE SAAS (Prototype V2)
+   Strictly scoped to `.aero-pub` — NEVER overwrites internal HRIS dashboard CSS.
+   Font: Local Poppins bundled via laravel-vite-plugin/fonts (zero external CDN).
+   ========================================================================= */
+
+.aero-pub {
+    --ink: #10203c;
+    --muted: #536782;
+    --blue: #2058e8;
+    --blue-dark: #1848cc;
+    --light: #edf5ff;
+    --line: #e1e9f4;
+    --white: #ffffff;
+    --shadow: 0 16px 44px rgba(35, 79, 138, 0.08);
+    font-family: 'Poppins', ui-sans-serif, system-ui, -apple-system, sans-serif;
+    color: var(--ink);
+    background: var(--white);
+    line-height: 1.65;
+    margin: 0;
+    overflow-x: clip;
+}
+
+.aero-pub *, .aero-pub *::before, .aero-pub *::after {
+    box-sizing: border-box;
+}
+
+.aero-pub a {
+    color: inherit;
+    text-decoration: none;
+}
+
+.aero-pub button,
+.aero-pub input,
+.aero-pub select,
+.aero-pub textarea {
+    font: inherit;
+}
+
+.aero-pub button {
+    cursor: pointer;
+}
+
+.aero-pub button:focus-visible,
+.aero-pub a:focus-visible,
+.aero-pub summary:focus-visible,
+.aero-pub input:focus-visible,
+.aero-pub select:focus-visible,
+.aero-pub textarea:focus-visible {
+    outline: 3px solid #6196f8;
+    outline-offset: 3px;
+}
+
+.aero-pub-skip {
+    position: absolute;
+    left: -9999px;
+    top: 8px;
+    z-index: 100;
+    background: var(--blue);
+    color: #fff;
+    padding: 10px 16px;
+    border-radius: 10px;
+    font-weight: 600;
+    font-size: 13px;
+}
+.aero-pub-skip:focus {
+    left: 12px;
+}
+
+.aero-pub .pub-wrap {
+    max-width: 1160px;
+    margin: 0 auto;
+    padding: 0 28px;
+}
+
+/* Preview Banner (Superadmin Authenticated Draft Preview Only) */
+.aero-pub .pub-preview-banner {
+    background: #102443;
+    color: #fff;
+    padding: 10px 20px;
+    font-size: 13px;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.14);
+}
+
+/* Floating Pill Navigation */
+.aero-pub .pub-nav-shell {
+    position: relative;
+    z-index: 30;
+    padding-top: 20px;
+}
+
+.aero-pub .pub-nav {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 14px;
+    max-width: 1240px;
+    margin: 0 auto;
+    padding: 0 28px;
+    position: relative;
+}
+
+.aero-pub .pub-brand {
+    display: inline-flex;
+    gap: 9px;
+    align-items: center;
+    font-weight: 800;
+    letter-spacing: -0.6px;
+    font-size: 22px;
+    white-space: nowrap;
+    color: var(--ink);
+}
+
+.aero-pub .pub-mark {
+    width: 34px;
+    height: 34px;
+    display: grid;
+    place-items: center;
+    background: var(--blue);
+    color: #fff;
+    border-radius: 11px;
+    font-weight: 800;
+    font-size: 20px;
+    transform: rotate(-7deg);
+    box-shadow: 0 5px 12px rgba(35, 89, 229, 0.22);
+    flex-shrink: 0;
+}
+.aero-pub .pub-mark span {
+    transform: rotate(7deg);
+}
+
+.aero-pub .pub-links {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    padding: 6px;
+    background: rgba(255, 255, 255, 0.72);
+    border: 1px solid rgba(255, 255, 255, 0.75);
+    border-radius: 50px;
+    box-shadow: 0 5px 24px rgba(92, 137, 174, 0.1);
+    backdrop-filter: blur(12px);
+}
+
+.aero-pub .pub-links a {
+    font-size: 13px;
+    font-weight: 500;
+    padding: 9px 13px;
+    border-radius: 30px;
+    white-space: nowrap;
+    color: var(--ink);
+    transition: background 0.15s, color 0.15s;
+}
+
+.aero-pub .pub-links a:hover,
+.aero-pub .pub-links a.active {
+    background: #ffffff;
+    color: var(--blue);
+}
+
+.aero-pub .pub-nav-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-shrink: 0;
+}
+
+.aero-pub .pub-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    border: 1px solid transparent;
+    border-radius: 40px;
+    padding: 11px 21px;
+    font-weight: 600;
+    font-size: 14px;
+    transition: transform 0.18s, background 0.18s, border-color 0.18s;
+    white-space: nowrap;
+}
+.aero-pub .pub-btn:hover {
+    transform: translateY(-1px);
+}
+.aero-pub .pub-btn-primary {
+    background: var(--blue);
+    color: #fff;
+    box-shadow: 0 7px 18px rgba(32, 88, 232, 0.24);
+}
+.aero-pub .pub-btn-primary:hover {
+    background: var(--blue-dark);
+}
+.aero-pub .pub-btn-secondary {
+    background: #fff;
+    color: var(--ink);
+    border-color: #dce8f8;
+}
+.aero-pub .pub-btn-secondary:hover {
+    border-color: #b4cdf6;
+    color: var(--blue);
+}
+.aero-pub .pub-btn-ghost {
+    background: rgba(255, 255, 255, 0.72);
+    color: var(--ink);
+    border-color: rgba(220, 232, 248, 0.9);
+    padding: 10px 16px;
+    font-size: 13px;
+}
+.aero-pub .pub-btn-ghost:hover {
+    background: #fff;
+    color: var(--blue);
+}
+
+.aero-pub .pub-menu-btn {
+    display: none;
+    border: 1px solid #dce8f8;
+    background: rgba(255, 255, 255, 0.85);
+    border-radius: 12px;
+    width: 40px;
+    height: 40px;
+    align-items: center;
+    justify-content: center;
+    color: var(--ink);
+}
+
+/* Hero Section */
+.aero-pub .pub-hero {
+    position: relative;
+    overflow: hidden;
+    background:
+        radial-gradient(ellipse at 2% 30%, #ffffff 0, transparent 34%),
+        radial-gradient(ellipse at 99% 17%, #ffffff 0, transparent 33%),
+        radial-gradient(ellipse at 50% 80%, #79b5f9 0, transparent 55%),
+        linear-gradient(153deg, #ecf8ff, #d5eaff 55%, #98c7ff);
+    padding-bottom: 36px;
+}
+
+.aero-pub .pub-hero::after {
+    content: "";
+    position: absolute;
+    inset: auto 0 0;
+    height: 120px;
+    background: linear-gradient(transparent, #ffffff);
+    pointer-events: none;
+    z-index: 2;
+}
+
+.aero-pub .pub-hero-copy {
+    text-align: center;
+    max-width: 900px;
+    margin: 64px auto 28px;
+    padding: 0 24px;
+    position: relative;
+    z-index: 3;
+}
+
+.aero-pub .pub-eyebrow {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    color: #2353aa;
+    font-size: 13px;
+    font-weight: 600;
+    letter-spacing: 0.02em;
+}
+.aero-pub .pub-hero-copy .pub-eyebrow {
+    background: rgba(255, 255, 255, 0.68);
+    padding: 7px 14px;
+    border: 1px solid #ffffff;
+    border-radius: 30px;
+}
+.aero-pub .pub-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--blue);
+}
+
+.aero-pub .pub-hero h1 {
+    font-size: clamp(36px, 5.2vw, 72px);
+    line-height: 1.11;
+    letter-spacing: -0.045em;
+    font-weight: 700;
+    margin: 20px 0 16px;
+    color: var(--ink);
+}
+.aero-pub .pub-hero h1 span {
+    color: var(--blue);
+}
+.aero-pub .pub-hero-copy p {
+    max-width: 640px;
+    margin: 0 auto;
+    color: #435b78;
+    font-size: 17px;
+}
+.aero-pub .pub-actions {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-wrap: wrap;
+    gap: 12px;
+    margin: 26px 0 0;
+}
+
+/* Hero Dashboard Showcase */
+.aero-pub .pub-showcase {
+    position: relative;
+    max-width: 1000px;
+    margin: 34px auto 0;
+    padding: 0 24px 28px;
+    perspective: 1200px;
+}
+.aero-pub .pub-dashboard {
+    position: relative;
+    z-index: 1;
+    background: #f6f9ff;
+    border: 7px solid #172a46;
+    border-radius: 24px;
+    overflow: hidden;
+    display: grid;
+    grid-template-columns: 168px 1fr;
+    min-height: 410px;
+    box-shadow: 0 35px 70px rgba(35, 88, 163, 0.28);
+    transform: rotateX(2.5deg);
+}
+.aero-pub .pub-dash-side {
+    background: #ffffff;
+    border-right: 1px solid #e2e9f4;
+    padding: 18px 12px;
+    font-size: 11px;
+}
+.aero-pub .pub-dash-side small {
+    display: block;
+    color: #8a9bb0;
+    margin: 16px 8px 6px;
+    font-size: 10px;
+    font-weight: 600;
+}
+.aero-pub .pub-dash-item {
+    padding: 8px;
+    margin: 3px 0;
+    color: #52637c;
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    white-space: nowrap;
+    border-radius: 8px;
+}
+.aero-pub .pub-dash-item.active {
+    background: #e8efff;
+    color: var(--blue);
+    font-weight: 600;
+}
+.aero-pub .pub-dash-main {
+    padding: 20px 24px;
+    min-width: 0;
+}
+.aero-pub .pub-dash-top {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-size: 12px;
+    color: #657891;
+    gap: 8px;
+}
+.aero-pub .pub-dash-top strong {
+    color: #14213a;
+    font-size: 15px;
+}
+.aero-pub .pub-avatar {
+    width: 26px;
+    height: 26px;
+    background: #dae5ff;
+    color: var(--blue);
+    display: inline-grid;
+    place-items: center;
+    border-radius: 50%;
+    font-size: 11px;
+    font-weight: 700;
+    flex-shrink: 0;
+}
+.aero-pub .pub-kpis {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 12px;
+    margin-top: 14px;
+}
+.aero-pub .pub-kpi,
+.aero-pub .pub-plot,
+.aero-pub .pub-activity {
+    border: 1px solid #e5ebf5;
+    border-radius: 12px;
+    background: #ffffff;
+    padding: 13px;
+    min-width: 0;
+}
+.aero-pub .pub-kpi-top {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    font-size: 11px;
+    color: #667994;
+}
+.aero-pub .pub-ico {
+    width: 30px;
+    height: 30px;
+    display: grid;
+    place-items: center;
+    color: var(--blue);
+    background: #eaf1ff;
+    border-radius: 9px;
+    flex-shrink: 0;
+}
+.aero-pub .pub-kpi strong {
+    display: block;
+    font-size: 25px;
+    line-height: 1.25;
+    margin-top: 8px;
+    letter-spacing: -0.8px;
+}
+.aero-pub .pub-kpi small {
+    color: #16865d;
+    font-size: 11px;
+}
+.aero-pub .pub-dash-grid {
+    display: grid;
+    grid-template-columns: 1.5fr 1fr;
+    gap: 12px;
+    margin-top: 12px;
+}
+.aero-pub .pub-bars {
+    display: flex;
+    height: 104px;
+    gap: 8px;
+    align-items: flex-end;
+    padding: 12px 3px 0;
+    background: repeating-linear-gradient(to top, #edf1f7 0, #edf1f7 1px, transparent 1px, transparent 26px);
+    margin-top: 10px;
+}
+.aero-pub .pub-bar {
+    height: var(--h);
+    background: #c5dcff;
+    border-radius: 6px 6px 0 0;
+    flex: 1;
+}
+.aero-pub .pub-bar:nth-child(3n) {
+    background: #3975ef;
+}
+.aero-pub .pub-bar-label {
+    display: flex;
+    justify-content: space-between;
+    font-size: 10px;
+    color: #657891;
+    margin-top: 5px;
+}
+.aero-pub .pub-person {
+    border-bottom: 1px solid #eef2f7;
+    padding: 9px 0;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 11px;
+}
+.aero-pub .pub-person:last-child {
+    border-bottom: 0;
+}
+.aero-pub .pub-float-chip {
+    position: absolute;
+    z-index: 3;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    box-shadow: var(--shadow);
+    border: 1px solid #ffffff;
+    background: rgba(255, 255, 255, 0.94);
+    border-radius: 14px;
+    padding: 12px 16px;
+    font-size: 12px;
+    line-height: 1.45;
+}
+.aero-pub .pub-float-chip strong {
+    display: block;
+    font-size: 13px;
+}
+.aero-pub .pub-chip-left {
+    left: 0;
+    bottom: 74px;
+}
+.aero-pub .pub-chip-right {
+    right: 0;
+    top: 74px;
+}
+.aero-pub .pub-demo-note {
+    position: relative;
+    z-index: 3;
+    text-align: center;
+    font-size: 12px;
+    color: #64748b;
+    margin: 4px auto 0;
+}
+
+/* Audience Strip */
+.aero-pub .pub-audience {
+    padding: 26px 0 36px;
+    border-bottom: 1px solid var(--line);
+    background: #ffffff;
+}
+.aero-pub .pub-audience-grid {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 12px;
+    max-width: 1020px;
+    margin: 0 auto;
+}
+.aero-pub .pub-audience-cell {
+    display: flex;
+    align-items: center;
+    gap: 11px;
+    padding: 14px;
+    background: #f7faff;
+    border-radius: 14px;
+    border: 1px solid #e9eff9;
+}
+.aero-pub .pub-audience-cell strong {
+    font-size: 13px;
+    line-height: 1.3;
+    display: block;
+}
+.aero-pub .pub-audience-cell small {
+    display: block;
+    color: var(--muted);
+    font-size: 11px;
+    margin-top: 2px;
+}
+
+/* Sections & Headings */
+.aero-pub .pub-section {
+    padding: 84px 0;
+    scroll-margin-top: 24px;
+}
+.aero-pub .pub-section.tint {
+    background: #f6f9fd;
+}
+.aero-pub .pub-heading {
+    max-width: 700px;
+    margin: 0 0 32px;
+}
+.aero-pub .pub-heading.center {
+    text-align: center;
+    margin: 0 auto 38px;
+}
+.aero-pub .pub-heading h2 {
+    font-size: clamp(28px, 3.8vw, 44px);
+    line-height: 1.2;
+    letter-spacing: -0.04em;
+    font-weight: 600;
+    margin: 8px 0 12px;
+    color: var(--ink);
+}
+.aero-pub .pub-heading p {
+    margin: 0;
+    color: var(--muted);
+    font-size: 16px;
+}
+
+/* Bento Feature Cards */
+.aero-pub .pub-bento {
+    display: grid;
+    grid-template-columns: repeat(6, 1fr);
+    gap: 18px;
+}
+.aero-pub .pub-feature {
+    background: #f5f8fd;
+    border: 1px solid #e5edf7;
+    border-radius: 22px;
+    padding: 26px;
+    overflow: hidden;
+    min-height: 270px;
+    grid-column: span 3;
+    display: flex;
+    flex-direction: column;
+}
+.aero-pub .pub-feature.blue {
+    background: linear-gradient(145deg, #173ea5, #3478ee);
+    color: #ffffff;
+    border: 0;
+}
+.aero-pub .pub-feature h3 {
+    font-size: 20px;
+    line-height: 1.35;
+    margin: 14px 0 7px;
+    letter-spacing: -0.4px;
+    font-weight: 600;
+}
+.aero-pub .pub-feature p {
+    font-size: 14px;
+    color: var(--muted);
+    margin: 0 0 18px;
+}
+.aero-pub .pub-feature.blue p {
+    color: #e2eeff;
+}
+.aero-pub .pub-mini {
+    padding: 15px;
+    border: 1px solid #e8eef8;
+    border-radius: 14px;
+    background: #ffffff;
+    color: var(--ink);
+    margin-top: auto;
+    box-shadow: 0 8px 25px rgba(20, 61, 138, 0.07);
+    font-size: 12px;
+}
+.aero-pub .pub-mini-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 7px 0;
+    border-bottom: 1px solid #edf1f7;
+}
+.aero-pub .pub-mini-row:last-child {
+    border-bottom: 0;
+}
+.aero-pub .pub-tag {
+    font-size: 11px;
+    font-weight: 600;
+    background: #e5f7ee;
+    color: #147d56;
+    border-radius: 20px;
+    padding: 3px 9px;
+    white-space: nowrap;
+}
+.aero-pub .pub-tag.wait {
+    background: #fff2dc;
+    color: #a66a16;
+}
+.aero-pub .pub-tag.neutral {
+    background: #e6efff;
+    color: #245ed7;
+}
+.aero-pub .pub-pipeline {
+    display: flex;
+    gap: 7px;
+    align-items: center;
+    justify-content: space-between;
+}
+.aero-pub .pub-step {
+    flex: 1;
+    text-align: center;
+    background: #f0f5ff;
+    border-radius: 10px;
+    padding: 10px 4px;
+    font-size: 11px;
+}
+.aero-pub .pub-step strong {
+    display: block;
+    font-size: 20px;
+    color: var(--blue);
+}
+
+/* Deep Navy Interactive Product Showcase */
+.aero-pub .pub-product-section {
+    background: #102443;
+    color: #ffffff;
+    position: relative;
+    overflow: hidden;
+}
+.aero-pub .pub-product-section::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: radial-gradient(ellipse at 70% 15%, rgba(29, 72, 155, 0.42), transparent 58%);
+    pointer-events: none;
+}
+.aero-pub .pub-product-section .pub-wrap {
+    position: relative;
+}
+.aero-pub .pub-product-section .pub-heading h2 {
+    color: #ffffff;
+}
+.aero-pub .pub-product-section .pub-heading p {
+    color: #b5c9e5;
+}
+.aero-pub .pub-product-section .pub-eyebrow {
+    color: #9bc7ff;
+}
+.aero-pub .pub-product-stage {
+    display: grid;
+    grid-template-columns: 245px 1fr;
+    gap: 16px;
+    align-items: stretch;
+}
+.aero-pub .pub-module-tabs {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+.aero-pub .pub-module-tab {
+    display: flex;
+    align-items: center;
+    text-align: left;
+    gap: 12px;
+    padding: 14px 13px;
+    background: rgba(255, 255, 255, 0.04);
+    color: #c8d8f2;
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    border-radius: 14px;
+    transition: background 0.18s, border-color 0.18s;
+}
+.aero-pub .pub-module-tab strong {
+    display: block;
+    font-size: 14px;
+}
+.aero-pub .pub-module-tab small {
+    display: block;
+    font-size: 11px;
+    color: #a8bedb;
+}
+.aero-pub .pub-module-tab.selected {
+    color: #ffffff;
+    background: #275ce4;
+    border-color: #7396ff;
+}
+.aero-pub .pub-module-tab.selected small {
+    color: #dfebff;
+}
+.aero-pub .pub-product-frame {
+    background: #f7f9fd;
+    border: 1px solid rgba(255, 255, 255, 0.35);
+    border-radius: 20px;
+    padding: 22px;
+    color: var(--ink);
+    min-width: 0;
+    box-shadow: 0 25px 65px rgba(6, 18, 37, 0.42);
+}
+.aero-pub .pub-product-toolbar {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+    padding-bottom: 14px;
+    border-bottom: 1px solid var(--line);
+}
+.aero-pub .pub-metric-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 11px;
+}
+.aero-pub .pub-metric-card {
+    background: #ffffff;
+    border: 1px solid var(--line);
+    border-radius: 13px;
+    padding: 14px;
+    min-width: 0;
+}
+.aero-pub .pub-metric-card strong {
+    display: block;
+    font-size: 24px;
+    line-height: 1.3;
+    margin: 6px 0 2px;
+    letter-spacing: -0.6px;
+}
+.aero-pub .pub-metric-card small {
+    color: #16865d;
+    font-size: 11px;
+}
+.aero-pub .pub-board {
+    background: #ffffff;
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    padding: 16px;
+    margin-top: 12px;
+    overflow-x: auto;
+}
+.aero-pub .pub-board-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 12px;
+}
+.aero-pub .pub-barline {
+    display: grid;
+    grid-template-columns: 95px 1fr 42px;
+    align-items: center;
+    gap: 10px;
+    margin: 10px 0;
+    font-size: 12px;
+}
+.aero-pub .pub-track {
+    height: 9px;
+    border-radius: 8px;
+    background: #e6eef9;
+    overflow: hidden;
+}
+.aero-pub .pub-track b {
+    display: block;
+    height: 100%;
+    background: #3478ee;
+    border-radius: 8px;
+}
+.aero-pub .pub-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 12px;
+    text-align: left;
+}
+.aero-pub .pub-table th {
+    font-size: 11px;
+    color: #6a7d96;
+    border-bottom: 1px solid var(--line);
+    font-weight: 600;
+    padding: 8px 6px;
+}
+.aero-pub .pub-table td {
+    padding: 10px 6px;
+    border-bottom: 1px solid #edf1f7;
+}
+.aero-pub .pub-table tr:last-child td {
+    border-bottom: 0;
+}
+
+/* Industry Switcher */
+.aero-pub .pub-pill-tabs {
+    display: inline-flex;
+    padding: 5px;
+    border-radius: 40px;
+    border: 1px solid #dce7f6;
+    background: #ffffff;
+    gap: 4px;
+}
+.aero-pub .pub-pill-tabs button {
+    border: 0;
+    background: transparent;
+    padding: 10px 20px;
+    color: #536782;
+    border-radius: 30px;
+    font-weight: 600;
+    font-size: 14px;
+}
+.aero-pub .pub-pill-tabs button.selected {
+    background: var(--blue);
+    color: #ffffff;
+}
+.aero-pub .pub-industry-card {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 40px;
+    align-items: center;
+    border: 1px solid #e1eaf7;
+    border-radius: 26px;
+    background: #ffffff;
+    padding: 40px;
+    margin-top: 24px;
+    box-shadow: var(--shadow);
+}
+.aero-pub .pub-checks {
+    list-style: none;
+    margin: 18px 0;
+    padding: 0;
+}
+.aero-pub .pub-checks li {
+    display: flex;
+    gap: 10px;
+    margin: 10px 0;
+    font-size: 14px;
+    align-items: flex-start;
+}
+.aero-pub .pub-checks li::before {
+    content: "✓";
+    display: grid;
+    place-items: center;
+    background: #e6efff;
+    color: var(--blue);
+    border-radius: 50%;
+    width: 21px;
+    height: 21px;
+    flex-shrink: 0;
+    font-weight: 700;
+    font-size: 12px;
+    margin-top: 2px;
+}
+.aero-pub .pub-industry-visual {
+    background: linear-gradient(145deg, #e1edff, #f4f9ff);
+    border-radius: 20px;
+    padding: 28px;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: 12px;
+}
+.aero-pub .pub-schedule {
+    display: grid;
+    grid-template-columns: repeat(5, 1fr);
+    gap: 7px;
+    margin: 12px 0;
+}
+.aero-pub .pub-schedule span {
+    display: block;
+    padding: 9px 2px;
+    text-align: center;
+    background: #e7efff;
+    color: #285ad0;
+    border-radius: 6px;
+    font-size: 10px;
+    font-weight: 600;
+}
+.aero-pub .pub-schedule span:nth-child(2n) {
+    background: #e2f5ed;
+    color: #138259;
+}
+
+/* Career & Resources */
+.aero-pub .pub-career-layout {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 42px;
+    align-items: center;
+}
+.aero-pub .pub-career-board {
+    background: linear-gradient(135deg, #ebf4ff, #f6faff);
+    border: 1px solid #dbe7fa;
+    border-radius: 24px;
+    padding: 22px;
+}
+.aero-pub .pub-job-item {
+    background: #ffffff;
+    border: 1px solid #e2eaf5;
+    border-radius: 14px;
+    padding: 14px;
+    margin: 9px 0;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+}
+
+/* Pricing & Calculator */
+.aero-pub .pub-pricing-controls {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 20px;
+    margin: 22px 0 18px;
+    padding: 18px 22px;
+    background: #f7faff;
+    border: 1px solid var(--line);
+    border-radius: 17px;
+    flex-wrap: wrap;
+}
+.aero-pub .pub-plans {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 18px;
+}
+.aero-pub .pub-plan {
+    border: 1px solid var(--line);
+    border-radius: 24px;
+    padding: 28px;
+    background: #ffffff;
+    display: flex;
+    flex-direction: column;
+}
+.aero-pub .pub-plan.featured {
+    border: 2px solid #4581f2;
+    background: linear-gradient(165deg, #ffffff, #e9f2ff);
+    box-shadow: 0 16px 38px rgba(32, 88, 232, 0.09);
+}
+.aero-pub .pub-price {
+    font-size: 32px;
+    font-weight: 700;
+    letter-spacing: -1.2px;
+    line-height: 1.25;
+    margin-top: 10px;
+}
+.aero-pub .pub-total-box {
+    font-weight: 600;
+    color: var(--blue);
+    margin: 14px 0;
+    font-size: 14px;
+    background: #eef4ff;
+    padding: 10px 12px;
+    border-radius: 10px;
+}
+
+/* Resource Cards & FAQ */
+.aero-pub .pub-resources-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 18px;
+}
+.aero-pub .pub-resource-card {
+    border: 1px solid var(--line);
+    border-radius: 21px;
+    background: #ffffff;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+}
+.aero-pub .pub-resource-cover {
+    height: 132px;
+    background: linear-gradient(135deg, #e3f0ff, #c8dfff);
+    display: grid;
+    place-items: center;
+    padding: 18px;
+}
+.aero-pub .pub-docs-banner {
+    display: grid;
+    grid-template-columns: 1.2fr 1fr;
+    align-items: center;
+    gap: 20px;
+    margin-top: 20px;
+    background: #f7faff;
+    border: 1px solid var(--line);
+    border-radius: 20px;
+    padding: 24px;
+}
+.aero-pub .pub-docs-actions {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 8px;
+}
+.aero-pub .pub-faq-grid {
+    display: grid;
+    grid-template-columns: 1fr 1.6fr;
+    gap: 48px;
+}
+.aero-pub .pub-faq-list details {
+    border-bottom: 1px solid var(--line);
+    padding: 18px 0;
+}
+.aero-pub .pub-faq-list summary {
+    font-weight: 600;
+    font-size: 16px;
+    cursor: pointer;
+    list-style: none;
+    display: flex;
+    justify-content: space-between;
+    gap: 16px;
+    align-items: center;
+}
+.aero-pub .pub-faq-list summary::-webkit-details-marker {
+    display: none;
+}
+.aero-pub .pub-faq-list summary::after {
+    content: "+";
+    font-size: 22px;
+    color: var(--blue);
+    flex-shrink: 0;
+}
+.aero-pub .pub-faq-list details[open] summary::after {
+    content: "−";
+}
+.aero-pub .pub-faq-list details p {
+    color: var(--muted);
+    margin: 10px 0 0;
+    font-size: 14px;
+}
+
+/* CTA & Footer */
+.aero-pub .pub-cta {
+    border-radius: 28px;
+    text-align: center;
+    padding: 60px 24px;
+    background:
+        radial-gradient(ellipse at 0 0, rgba(255, 255, 255, 0.65), transparent 45%),
+        radial-gradient(ellipse at 100% 70%, rgba(255, 255, 255, 0.65), transparent 45%),
+        linear-gradient(145deg, #e0f0ff, #b4d5ff);
+    border: 1px solid #d6e7fc;
+}
+.aero-pub .pub-footer {
+    padding: 56px 0 26px;
+    background: #f9fbfe;
+    border-top: 1px solid #e7eef8;
+}
+.aero-pub .pub-foot-grid {
+    display: grid;
+    grid-template-columns: 1.8fr repeat(4, 1fr);
+    gap: 24px;
+}
+.aero-pub .pub-footer h4 {
+    margin: 0 0 10px;
+    font-size: 14px;
+    font-weight: 700;
+}
+.aero-pub .pub-footer .pub-foot-link {
+    display: block;
+    color: var(--muted);
+    font-size: 14px;
+    padding: 4px 0;
+}
+.aero-pub .pub-footer .pub-foot-link:hover {
+    color: var(--blue);
+}
+.aero-pub .pub-footer-bottom {
+    border-top: 1px solid var(--line);
+    padding-top: 18px;
+    margin-top: 32px;
+    display: flex;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 12px;
+    color: #657891;
+    font-size: 12px;
+}
+
+/* Accessible Dialogs */
+.aero-pub dialog.pub-dialog {
+    border: 0;
+    border-radius: 24px;
+    max-width: 560px;
+    width: calc(100% - 28px);
+    padding: 28px;
+    box-shadow: 0 25px 100px rgba(18, 41, 86, 0.35);
+    color: var(--ink);
+    margin: auto;
+}
+.aero-pub dialog.pub-dialog::backdrop {
+    background: rgba(16, 32, 60, 0.55);
+    backdrop-filter: blur(5px);
+}
+.aero-pub .pub-field {
+    width: 100%;
+    padding: 10px 13px;
+    border: 1px solid #d8e2ef;
+    border-radius: 10px;
+    background: #ffffff;
+    color: var(--ink);
+    font-size: 14px;
+}
+
+/* Safe Rendered Article Body */
+.aero-pub .pub-prose h3 {
+    font-size: 20px;
+    font-weight: 700;
+    margin: 24px 0 10px;
+    color: var(--ink);
+}
+.aero-pub .pub-prose p {
+    margin: 0 0 14px;
+    color: #334155;
+    font-size: 15px;
+    line-height: 1.75;
+}
+.aero-pub .pub-prose ul,
+.aero-pub .pub-prose ol {
+    margin: 0 0 16px;
+    padding-left: 22px;
+    color: #334155;
+    font-size: 15px;
+}
+.aero-pub .pub-prose li {
+    margin-bottom: 6px;
+}
+
+/* Responsive Breakpoints (1024px, 768px, 390px, 320px — zero horizontal overflow) */
+@media (max-width: 1050px) {
+    .aero-pub .pub-links {
+        display: none;
+        position: absolute;
+        top: 56px;
+        left: 20px;
+        right: 20px;
+        flex-direction: column;
+        align-items: stretch;
+        background: #ffffff;
+        border-radius: 18px;
+        padding: 12px;
+        box-shadow: var(--shadow);
+        z-index: 40;
+    }
+    .aero-pub .pub-links.open {
+        display: flex;
+    }
+    .aero-pub .pub-menu-btn {
+        display: inline-flex;
+    }
+    .aero-pub .pub-product-stage {
+        grid-template-columns: 200px 1fr;
+    }
+    .aero-pub .pub-float-chip {
+        display: none;
+    }
+}
+
+@media (max-width: 900px) {
+    .aero-pub .pub-plans,
+    .aero-pub .pub-resources-grid {
+        grid-template-columns: 1fr;
+    }
+    .aero-pub .pub-industry-card,
+    .aero-pub .pub-career-layout,
+    .aero-pub .pub-faq-grid {
+        grid-template-columns: 1fr;
+        gap: 24px;
+    }
+    .aero-pub .pub-industry-card {
+        padding: 24px;
+    }
+}
+
+@media (max-width: 720px) {
+    .aero-pub .pub-wrap {
+        padding: 0 18px;
+    }
+    .aero-pub .pub-nav {
+        padding: 0 16px;
+    }
+    .aero-pub .pub-nav-actions .pub-btn-ghost {
+        display: none;
+    }
+    .aero-pub .pub-nav-actions .pub-btn-primary {
+        padding: 9px 14px;
+        font-size: 12px;
+    }
+    .aero-pub .pub-brand {
+        font-size: 19px;
+    }
+    .aero-pub .pub-dashboard {
+        grid-template-columns: 1fr;
+        border-width: 4px;
+        transform: none;
+        min-height: 0;
+    }
+    .aero-pub .pub-dash-side,
+    .aero-pub .pub-activity {
+        display: none;
+    }
+    .aero-pub .pub-dash-grid,
+    .aero-pub .pub-board-grid {
+        grid-template-columns: 1fr;
+    }
+    .aero-pub .pub-kpis,
+    .aero-pub .pub-metric-grid {
+        gap: 6px;
+    }
+    .aero-pub .pub-kpi,
+    .aero-pub .pub-metric-card {
+        padding: 9px;
+    }
+    .aero-pub .pub-kpi strong,
+    .aero-pub .pub-metric-card strong {
+        font-size: 19px;
+    }
+    .aero-pub .pub-audience-grid {
+        grid-template-columns: repeat(2, 1fr);
+    }
+    .aero-pub .pub-bento {
+        grid-template-columns: 1fr;
+    }
+    .aero-pub .pub-feature {
+        grid-column: auto;
+        min-height: 0;
+        padding: 20px;
+    }
+    .aero-pub .pub-product-stage {
+        grid-template-columns: 1fr;
+    }
+    .aero-pub .pub-module-tabs {
+        display: grid;
+        grid-template-columns: repeat(2, 1fr);
+        gap: 7px;
+    }
+    .aero-pub .pub-module-tab small {
+        display: none;
+    }
+    .aero-pub .pub-module-tab {
+        padding: 10px;
+    }
+    .aero-pub .pub-product-frame {
+        padding: 14px;
+    }
+    .aero-pub .pub-foot-grid {
+        grid-template-columns: 1fr 1fr;
+    }
+    .aero-pub .pub-foot-grid > div:first-child {
+        grid-column: span 2;
+    }
+    .aero-pub .pub-section {
+        padding: 56px 0;
+    }
+    .aero-pub .pub-docs-banner {
+        grid-template-columns: 1fr;
+        padding: 18px;
+    }
+    .aero-pub .pub-docs-actions {
+        justify-content: flex-start;
+    }
+}
+
+@media (max-width: 480px) {
+    .aero-pub .pub-hero-copy {
+        margin-top: 40px;
+        padding: 0 14px;
+    }
+    .aero-pub .pub-hero h1 {
+        font-size: clamp(28px, 8.2vw, 38px);
+        overflow-wrap: break-word;
+    }
+    .aero-pub .pub-showcase {
+        padding: 0 14px 20px;
+    }
+    .aero-pub .pub-dash-main {
+        padding: 14px;
+    }
+    .aero-pub .pub-dash-top {
+        flex-wrap: wrap;
+    }
+    .aero-pub .pub-pricing-controls {
+        flex-direction: column;
+        align-items: stretch;
+        padding: 14px;
+        gap: 14px;
+    }
+    .aero-pub .pub-pricing-controls > div {
+        width: 100%;
+        min-width: 0;
+    }
+    .aero-pub .pub-pill-tabs {
+        max-width: 100%;
+        flex-wrap: wrap;
+        justify-content: center;
+    }
+    .aero-pub .pub-pill-tabs button {
+        padding: 8px 14px;
+        font-size: 13px;
+    }
+    .aero-pub .pub-job-item {
+        flex-wrap: wrap;
+    }
+}
+
+@media (max-width: 380px) {
+    .aero-pub .pub-wrap {
+        padding: 0 12px;
+    }
+    .aero-pub .pub-nav {
+        padding: 0 12px;
+        gap: 8px;
+    }
+    .aero-pub .pub-brand {
+        font-size: 16px;
+        gap: 6px;
+    }
+    .aero-pub .pub-mark {
+        width: 28px;
+        height: 28px;
+        font-size: 16px;
+    }
+    .aero-pub .pub-nav-actions .pub-btn-primary {
+        padding: 8px 11px;
+        font-size: 11px;
+    }
+    .aero-pub .pub-actions {
+        flex-direction: column;
+        align-items: stretch;
+    }
+    .aero-pub .pub-actions .pub-btn {
+        width: 100%;
+        white-space: normal;
+        text-align: center;
+    }
+    .aero-pub .pub-menu-btn {
+        width: 36px;
+        height: 36px;
+    }
+    .aero-pub .pub-audience-grid {
+        grid-template-columns: 1fr;
+    }
+    .aero-pub .pub-kpis,
+    .aero-pub .pub-metric-grid {
+        grid-template-columns: 1fr;
+    }
+    .aero-pub .pub-foot-grid {
+        grid-template-columns: 1fr;
+    }
+    .aero-pub .pub-foot-grid > div:first-child {
+        grid-column: auto;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .aero-pub,
+    .aero-pub * {
+        scroll-behavior: auto !important;
+        transition: none !important;
+        animation: none !important;
+    }
+}

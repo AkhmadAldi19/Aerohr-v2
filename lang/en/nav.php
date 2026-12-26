@@ -3,6 +3,7 @@
 return [
     // Group Headings
     'group_superadmin' => 'SUPERADMIN PLATFORM',
+    'group_website_management' => 'WEBSITE MANAGEMENT',
     'group_applicant' => 'APPLICANT PORTAL',
     'group_owner' => 'OWNER EXECUTIVE',
     'group_hr_manager' => 'HR MANAGEMENT',
@@ -21,6 +22,15 @@ return [
     'platform_settings' => 'Platform Settings',
     'system_monitoring' => 'System Monitoring',
     'platform_calendar' => 'Platform Calendar',
+
+    // Superadmin Website Management (Phase 7L)
+    'website_overview' => 'Website Overview',
+    'website_sections' => 'Homepage & Sections',
+    'website_articles' => 'Blog & Documentation',
+    'website_faqs' => 'Dynamic FAQ',
+    'website_media' => 'Media Library',
+    'website_leads' => 'Demo Requests / Leads',
+    'website_settings' => 'SEO, Nav & Footer',
 
     // Owner
     'executive_dashboard' => 'Executive Dashboard',

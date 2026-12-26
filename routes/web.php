@@ -25,6 +25,7 @@ use App\Http\Controllers\PayrollV2Controller;
 use App\Http\Controllers\PerformanceV2Controller;
 use App\Http\Controllers\ProfileV2Controller;
 use App\Http\Controllers\ProjectWorkspaceController;
+use App\Http\Controllers\PublicWebsiteController;
 use App\Http\Controllers\RecruitmentV2Controller;
 use App\Http\Controllers\ReportingCenterController;
 use App\Http\Controllers\SaasBillingV6Controller;
@@ -33,11 +34,29 @@ use App\Http\Controllers\SettingsV2Controller;
 use App\Http\Controllers\ShiftAttendanceController;
 use App\Http\Controllers\SmartAttendanceController;
 use App\Http\Controllers\SuperadminPlatformController;
+use App\Http\Controllers\SuperadminWebsiteController;
 use App\Http\Controllers\TaskManagementController;
 use App\Http\Controllers\WorkRequestController;
 use Illuminate\Support\Facades\Route;
 
-Route::view('/', 'landing')->name('home');
+// Phase 7L: Premium Public Website, Career Portal, Resource Center, Pricing Calculator & Request Demo
+Route::get('/', [PublicWebsiteController::class, 'landing'])->name('home');
+Route::get('/careers', [PublicWebsiteController::class, 'careers'])->name('public.careers.index');
+Route::get('/careers/{jobOpening}', [PublicWebsiteController::class, 'careerShow'])->whereNumber('jobOpening')->name('public.careers.show');
+Route::get('/careers/{jobOpening}/apply', [PublicWebsiteController::class, 'careerApplyIntent'])->whereNumber('jobOpening')->name('public.careers.apply');
+Route::get('/resources', [PublicWebsiteController::class, 'resources'])->name('public.resources.index');
+Route::get('/resources/docs', [PublicWebsiteController::class, 'docs'])->name('public.resources.docs');
+Route::get('/resources/{slug}', [PublicWebsiteController::class, 'articleShow'])->name('public.resources.show');
+Route::get('/api/public/pricing-estimate', [PublicWebsiteController::class, 'calculatePricing'])
+    ->middleware('throttle:60,1')
+    ->name('public.pricing.estimate');
+Route::post('/request-demo', [PublicWebsiteController::class, 'submitDemoRequest'])
+    ->middleware('throttle:10,1')
+    ->name('public.demo.submit');
+Route::get('/public-media/{media}', [PublicWebsiteController::class, 'servePublicMedia'])
+    ->whereNumber('media')
+    ->name('public.media.show');
+Route::get('/sitemap.xml', [PublicWebsiteController::class, 'sitemap'])->name('public.sitemap');
 Route::get('/health', HealthCheckController::class)->middleware('throttle:60,1')->name('health');
 
 // Phase 7H: Public QR Identity Verification (Minimum disclosure, throttled, no-store, noindex — NEVER creates attendance)
@@ -522,6 +541,41 @@ Route::middleware('auth')->group(function (): void {
             Route::post('/pricing/draft', [SaasBillingV6Controller::class, 'storePricingDraft'])->name('pricing.draft');
             Route::post('/pricing/{version}/publish', [SaasBillingV6Controller::class, 'publishPricingVersion'])->name('pricing.publish');
             Route::post('/payments/{payment}/verify', [SaasBillingV6Controller::class, 'verifyPayment'])->name('payments.verify');
+        });
+
+        // Phase 7L: Superadmin Website Management Engine (Strictly Platform Superadmin Only)
+        Route::prefix('website')->name('website.')->group(function (): void {
+            Route::get('/', [SuperadminWebsiteController::class, 'overview'])->name('index');
+            Route::get('/preview', [SuperadminWebsiteController::class, 'previewHomepage'])->name('preview');
+
+            Route::get('/sections', [SuperadminWebsiteController::class, 'sections'])->name('sections');
+            Route::patch('/sections/{section}/draft', [SuperadminWebsiteController::class, 'saveSectionDraft'])->name('sections.draft');
+            Route::post('/sections/{section}/publish', [SuperadminWebsiteController::class, 'publishSection'])->name('sections.publish');
+            Route::post('/sections/{section}/unpublish', [SuperadminWebsiteController::class, 'unpublishSection'])->name('sections.unpublish');
+            Route::post('/sections/{section}/restore', [SuperadminWebsiteController::class, 'restoreSection'])->name('sections.restore');
+
+            Route::get('/articles', [SuperadminWebsiteController::class, 'articles'])->name('articles');
+            Route::post('/articles', [SuperadminWebsiteController::class, 'storeArticle'])->name('articles.store');
+            Route::patch('/articles/{article}', [SuperadminWebsiteController::class, 'updateArticle'])->name('articles.update');
+
+            Route::get('/faqs', [SuperadminWebsiteController::class, 'faqs'])->name('faqs');
+            Route::post('/faqs', [SuperadminWebsiteController::class, 'storeFaq'])->name('faqs.store');
+            Route::patch('/faqs/{faq}', [SuperadminWebsiteController::class, 'updateFaq'])->name('faqs.update');
+
+            Route::get('/media', [SuperadminWebsiteController::class, 'media'])->name('media');
+            Route::post('/media', [SuperadminWebsiteController::class, 'uploadMedia'])->name('media.upload');
+            Route::post('/media/{media}/approve', [SuperadminWebsiteController::class, 'approveMedia'])->name('media.approve');
+            Route::get('/media/{media}/preview', [SuperadminWebsiteController::class, 'previewMedia'])->name('media.preview');
+            Route::delete('/media/{media}', [SuperadminWebsiteController::class, 'deleteMedia'])->name('media.delete');
+
+            Route::get('/leads', [SuperadminWebsiteController::class, 'leads'])->name('leads');
+            Route::patch('/leads/{lead}', [SuperadminWebsiteController::class, 'updateLead'])->name('leads.update');
+            Route::get('/leads/export-csv', [SuperadminWebsiteController::class, 'exportLeadsCsv'])->name('leads.export-csv');
+
+            Route::get('/settings', [SuperadminWebsiteController::class, 'settings'])->name('settings');
+            Route::patch('/settings', [SuperadminWebsiteController::class, 'updateSettings'])->name('settings.update');
+            Route::post('/settings/publish', [SuperadminWebsiteController::class, 'publishSettings'])->name('settings.publish');
+            Route::post('/settings/restore', [SuperadminWebsiteController::class, 'restoreSettings'])->name('settings.restore');
         });
     });
 });
